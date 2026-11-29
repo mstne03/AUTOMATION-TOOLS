@@ -1152,7 +1152,7 @@ async def test_real_recurso_en_uso_409(real, monkeypatch):
         pytest.skip("Hace falta ffmpeg (FFMPEG_DIR o PATH) para normalizar la foto con el motor real")
     monkeypatch.setenv("FFMPEG_DIR", str(Path(ffmpeg).parent))
     pid = await _proyecto_real(real)
-    bandeja = real.raiz.parent / "video" / "bandeja"
+    bandeja = real.raiz.parent / "bandeja"  # `carpetaBandeja` del motor (R2-1)
     bandeja.mkdir(parents=True, exist_ok=True)
     (bandeja / f"{BANDEJA}.bin").write_bytes(_png_40x60())
     r = await real.post(f"/video/proyectos/{pid}/recursos", json={"bandeja_id": BANDEJA, "clase": "foto", "nombre_original": "<b>x</b>.png"})
