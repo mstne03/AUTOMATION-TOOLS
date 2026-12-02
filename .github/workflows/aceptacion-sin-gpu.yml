@@ -79,6 +79,18 @@ jobs:
           printf '%s  %s\n%s  %s\n' "$esperado_ffmpeg" "$RUNNER_TEMP/ffmpeg/ffmpeg.exe" \
             "$esperado_ffprobe" "$RUNNER_TEMP/ffmpeg/ffprobe.exe" | sha256sum -c -
 
+      # Solo para fabricar las entradas del test (voz simulada en MP3, MP4 mudo): el mínimo no trae `sine` ni libmp3lame.
+      # Es el mismo BtbN que el job `video` de ci.yml; el motor nunca lo usa.
+      - name: ffmpeg de los datos de prueba (BtbN, SHA-256 fijado)
+        env:
+          FFMPEG_ZIP: ffmpeg-n7.1.5-12-g1fdbca85aa-win64-lgpl-7.1.zip
+          FFMPEG_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-07-31-14-10/ffmpeg-n7.1.5-12-g1fdbca85aa-win64-lgpl-7.1.zip
+          FFMPEG_SHA256: b7c1c846dacca68ee4ebf5c390742c973b3d5d14a6d44b061f500d8e4ac74fc0
+        run: |
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$RUNNER_TEMP/$FFMPEG_ZIP" "$FFMPEG_URL"
+          echo "$FFMPEG_SHA256  $RUNNER_TEMP/$FFMPEG_ZIP" | sha256sum -c -
+          7z x -y -o"$RUNNER_TEMP/datos" "$RUNNER_TEMP/$FFMPEG_ZIP" > /dev/null
+
       - name: Chrome for Testing (versión y SHA-256 de config.py)
         run: |
           c=app-backend/app_backend/config.py
@@ -98,5 +110,6 @@ jobs:
         run: |
           export VIDEO_E2E_FFMPEG="$(cygpath -w "$RUNNER_TEMP/ffmpeg")"
           export VIDEO_E2E_NAVEGADOR="$(cygpath -w "$RUNNER_TEMP/cft")"
+          export VIDEO_E2E_FFMPEG_DATOS="$(cygpath -w "$RUNNER_TEMP/datos/ffmpeg-n7.1.5-12-g1fdbca85aa-win64-lgpl-7.1/bin")"
           export VIDEO_E2E_SIN_GPU_REAL=1
           npx vitest run test/aceptacion.test.ts
