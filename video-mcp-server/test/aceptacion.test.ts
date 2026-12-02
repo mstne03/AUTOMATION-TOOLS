@@ -131,8 +131,10 @@ function fetchSimulado(mp3: Buffer) {
 // Fabrica entradas de prueba (voz simulada en MP3, MP4 mudo). El ffmpeg mínimo del instalador no trae `sine` ni
 // libmp3lame (sin_lame), así que VIDEO_E2E_FFMPEG_DATOS puede apuntar a otro solo para esto; el motor usa siempre FFMPEG_DIR.
 async function ff(args: string[]): Promise<void> {
-  const h = herramientasFfmpeg(process.env.VIDEO_E2E_FFMPEG_DATOS || process.env.FFMPEG_DIR)!;
-  const r = await ejecutar(h.ffmpeg, ["-y", "-v", "error", ...args], { timeoutMs: 120000 });
+  // herramientasFfmpeg cachea la primera carpeta (la del motor): la de los datos va por ruta directa.
+  const datos = process.env.VIDEO_E2E_FFMPEG_DATOS;
+  const bin = datos ? path.join(datos, "ffmpeg.exe") : herramientasFfmpeg(process.env.FFMPEG_DIR)!.ffmpeg;
+  const r = await ejecutar(bin, ["-y", "-v", "error", ...args], { timeoutMs: 120000 });
   if (r.code !== 0) throw new Error(r.stderr);
 }
 
