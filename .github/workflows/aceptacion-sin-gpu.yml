@@ -1,0 +1,102 @@
+# CA8 en una máquina real sin GPU (T21, SEO-107): el runner Windows de GitHub no tiene GPU (solo el adaptador básico
+# de Microsoft) y sí Media Foundation. `render:aceptacion` corre con VIDEO_E2E_SIN_GPU_REAL=1: sin forzar nada y con el
+# sondeo de codificadores real, así que la elección de h264_mf y la reserva del fondo las decide la máquina.
+#
+#   Se lanza a mano (workflow_dispatch, cuando esté en main) o poniendo la etiqueta `ca8-sin-gpu` a una PR.
+#   ffmpeg: el build-a de una ejecución de ffmpeg-lgpl.yml (la indicada o la última que lo tenga), y solo si su SHA-256
+#   es el fijado en app-ui/scripts/prepare-video-engine.sh, el mismo que lleva el instalador.
+#   Navegador: Chrome for Testing con la versión y el SHA-256 de app-backend/app_backend/config.py.
+#
+# Seguridad: permissions {} por defecto; el job solo lee el repo y los artefactos. Acciones fijadas por SHA, sin cachés,
+# entradas solo por `env:`. ElevenLabs va simulado dentro del test (ninguna llamada sale a la red).
+name: aceptacion-sin-gpu
+
+on:
+  workflow_dispatch:
+    inputs:
+      ejecucion_ffmpeg:
+        description: "ID de la ejecución de ffmpeg-lgpl.yml cuyo build-a se usa (vacío = la última que lo tenga)"
+        type: string
+        default: ""
+  pull_request:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  ca8:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ca8-sin-gpu'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Evidencia - adaptadores de vídeo del runner
+        shell: pwsh
+        run: |
+          $a = Get-CimInstance Win32_VideoController | ForEach-Object { "- $($_.Name)" }
+          $a
+          "### Adaptadores de vídeo del runner`n$($a -join "`n")" >> $env:GITHUB_STEP_SUMMARY
+
+      - id: run
+        name: Ejecución de ffmpeg-lgpl con build-a
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PEDIDA: ${{ inputs.ejecucion_ffmpeg }}
+        run: |
+          if [ -n "$PEDIDA" ]; then
+            [[ "$PEDIDA" =~ ^[0-9]+$ ]] || { echo "::error::ejecucion_ffmpeg no es un ID numérico"; exit 1; }
+            id="$PEDIDA"
+          else
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=build-a&per_page=20" \
+              --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .workflow_run.id')
+          fi
+          [ -n "$id" ] && [ "$id" != "null" ] || { echo "::error::No hay ningún build-a vigente de ffmpeg-lgpl.yml"; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "ffmpeg de la ejecución $id de ffmpeg-lgpl.yml" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: build-a
+          path: ${{ runner.temp }}/ffmpeg
+          run-id: ${{ steps.run.outputs.id }}
+          github-token: ${{ github.token }}
+      - name: ffmpeg = el fijado para el instalador (antes de ejecutarlo)
+        run: |
+          s=app-ui/scripts/prepare-video-engine.sh
+          esperado_ffmpeg=$(sed -n 's/^FFMPEG_SHA256=//p' "$s")
+          esperado_ffprobe=$(sed -n 's/^FFPROBE_SHA256=//p' "$s")
+          printf '%s  %s\n%s  %s\n' "$esperado_ffmpeg" "$RUNNER_TEMP/ffmpeg/ffmpeg.exe" \
+            "$esperado_ffprobe" "$RUNNER_TEMP/ffmpeg/ffprobe.exe" | sha256sum -c -
+
+      - name: Chrome for Testing (versión y SHA-256 de config.py)
+        run: |
+          c=app-backend/app_backend/config.py
+          version=$(sed -n 's/^NAVEGADOR_VERSION = "\(.*\)"/\1/p' "$c")
+          sha=$(sed -n 's/^NAVEGADOR_SHA256 = "\(.*\)"/\1/p' "$c")
+          [[ "$version" =~ ^[0-9.]+$ && "$sha" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::No pude leer versión y SHA de config.py"; exit 1; }
+          zip="$RUNNER_TEMP/cft.zip"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$zip" \
+            "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-headless-shell-win64.zip"
+          echo "$sha  $zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/cft" && 7z x -y -o"$RUNNER_TEMP/cft" "$zip" > /dev/null
+
+      - run: npm ci --no-audit --no-fund
+        working-directory: video-mcp-server
+      - name: render:aceptacion sin GPU real (CA1, CA5, CA7, CA8)
+        working-directory: video-mcp-server
+        run: |
+          export VIDEO_E2E_FFMPEG="$(cygpath -w "$RUNNER_TEMP/ffmpeg")"
+          export VIDEO_E2E_NAVEGADOR="$(cygpath -w "$RUNNER_TEMP/cft")"
+          export VIDEO_E2E_SIN_GPU_REAL=1
+          npx vitest run test/aceptacion.test.ts

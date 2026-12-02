@@ -8,6 +8,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const SENTINELA = ["xi", "centinela", "aceptacion", "7c1e9d3b5a"].join("-"); // falsa, troceada para gitleaks
+const SIN_GPU_REAL = process.env.VIDEO_E2E_SIN_GPU_REAL === "1";
 
 const F = vi.hoisted(() => {
   const nodeFs = require("node:fs") as typeof import("node:fs");
@@ -20,8 +21,11 @@ const F = vi.hoisted(() => {
   if (ffmpeg) process.env.FFMPEG_DIR = ffmpeg;
   process.env.HYPERFRAMES_BROWSER_PATH = nodePath.join(raizNav, "chrome-headless-shell-win64", "chrome-headless-shell.exe");
   process.env.VIDEO_NAVEGADOR_MANIFIESTO = nodePath.join(raizNav, "MANIFIESTO-SHA256.json");
-  // CA8: sin GPU. Y la clave centinela, en el entorno del motor como la pondría el anfitrión (CA7).
-  process.env.VIDEO_FORZAR_SIN_GPU = "1";
+  // CA8: sin GPU. Simulado por defecto (VIDEO_FORZAR_SIN_GPU + sondeo vacío); con VIDEO_E2E_SIN_GPU_REAL=1 no se
+  // fuerza nada y es la máquina la que no tiene GPU (runner de CI, workflow aceptacion-sin-gpu.yml).
+  // Y la clave centinela, en el entorno del motor como la pondría el anfitrión (CA7).
+  if (process.env.VIDEO_E2E_SIN_GPU_REAL === "1") delete process.env.VIDEO_FORZAR_SIN_GPU;
+  else process.env.VIDEO_FORZAR_SIN_GPU = "1";
   process.env.ELEVENLABS_API_KEY = ["xi", "centinela", "aceptacion", "7c1e9d3b5a"].join("-"); // falsa, troceada para gitleaks
   delete process.env.VIDEO_HYPERFRAMES_BIN;
   delete process.env.VIDEO_ENGINE_EMBEDDED;
@@ -143,8 +147,9 @@ describe("aceptación del motor (CA1, CA5, CA7, CA8)", () => {
     });
     generarManifiesto();
     await verificarNavegador();
-    // CA8: sondeo de codificadores vacío = una máquina sin ninguno de GPU; solo queda h264_mf.
-    dependencias.sondear = async () => [];
+    // CA8: sondeo de codificadores vacío = una máquina sin ninguno de GPU; solo queda h264_mf. En modo real, el sondeo
+    // es el de verdad.
+    if (!SIN_GPU_REAL) dependencias.sondear = async () => [];
 
     fs.mkdirSync(RAIZ, { recursive: true });
     const mp3 = path.join(F.base, "voz-base.mp3");
@@ -297,8 +302,8 @@ describe("aceptación del motor (CA1, CA5, CA7, CA8)", () => {
 
   // ---------- CA8 ----------
   describe("CA8 sin_webgpu_y_sin_gpu", () => {
-    it("VIDEO_FORZAR_SIN_GPU=1 y sondeo vacío: se elige h264_mf y la reserva se ve", async () => {
-      expect(gpuForzadaApagada()).toBe(true);
+    it("sin GPU (forzada o real) y sondeo vacío: se elige h264_mf y la reserva se ve", async () => {
+      expect(gpuForzadaApagada()).toBe(!SIN_GPU_REAL);
       expect(await dependencias.sondear(herramientasFfmpeg(process.env.FFMPEG_DIR)!)).toEqual([]);
       expect(ordenSegundaPasada([])).toEqual(["h264_mf"]);
       expect(elegirModo("auto", [])).toBe("compatible");
