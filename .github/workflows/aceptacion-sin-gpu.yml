@@ -108,8 +108,8 @@ jobs:
       - name: render:aceptacion sin GPU real (CA1, CA5, CA7, CA8)
         working-directory: video-mcp-server
         run: |
-          export VIDEO_E2E_FFMPEG="$(cygpath -w "$RUNNER_TEMP/ffmpeg")"
-          export VIDEO_E2E_NAVEGADOR="$(cygpath -w "$RUNNER_TEMP/cft")"
-          export VIDEO_E2E_FFMPEG_DATOS="$(cygpath -w "$RUNNER_TEMP/datos/ffmpeg-n7.1.5-12-g1fdbca85aa-win64-lgpl-7.1/bin")"
-          export VIDEO_E2E_SIN_GPU_REAL=1
+          VIDEO_E2E_FFMPEG=$(cygpath -w "$RUNNER_TEMP/ffmpeg")
+          VIDEO_E2E_NAVEGADOR=$(cygpath -w "$RUNNER_TEMP/cft")
+          VIDEO_E2E_FFMPEG_DATOS=$(cygpath -w "$RUNNER_TEMP/datos/ffmpeg-n7.1.5-12-g1fdbca85aa-win64-lgpl-7.1/bin")
+          export VIDEO_E2E_FFMPEG VIDEO_E2E_NAVEGADOR VIDEO_E2E_FFMPEG_DATOS VIDEO_E2E_SIN_GPU_REAL=1
           npx vitest run test/aceptacion.test.ts
