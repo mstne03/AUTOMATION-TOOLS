@@ -377,7 +377,7 @@ fn abrir_regular(ruta: &Path, limite: u64) -> Result<File, String> {
     }
     if info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY) != 0 {
         return Err(
-            "No se admiten enlaces, carpetas ni ficheros de OneDrive; cópialo fuera de OneDrive."
+            "No se admiten enlaces, carpetas ni accesos directos; elige el fichero original."
                 .into(),
         );
     }

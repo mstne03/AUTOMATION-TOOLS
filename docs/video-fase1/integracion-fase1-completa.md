@@ -144,8 +144,8 @@ de escena de T18»: T18 ya está integrada, así que hay que activarlo en T21. `
 - T12 Medium: `disable_non_proxied_udp` no cierra WebRTC del todo (solo evita la fuga de IP local).
   Decidir el riesgo residual o cerrarlo con `--disable-features=WebRtc…`.
 - T12 Low: posible carrera del mutex de instancia única con el relanzamiento del updater. Prueba manual.
-- T13 Medium M1: se rechaza cualquier `REPARSE_POINT` (también ficheros de OneDrive). Falla cerrado;
-  confirmarlo en la máquina de Marc con OneDrive.
+- T13 Medium M1: cerrado el 29-11. Los ficheros de OneDrive no llevan `REPARSE_POINT` visible para la
+  app (Windows disfraza los placeholders), así que se importan; symlinks y junctions se siguen rechazando.
 - T13 Low L2: MP4 truncado con el nombre final si el proceso muere exportando (`.parcial` + renombrar).
 - T13 Low L3: `blocking_*` en comandos `async` y sin cerrojo de un diálogo a la vez.
 - T17 Info 7–9: tests de `postMessage` poco estrictos, falta de tiempo de espera para `listo`,

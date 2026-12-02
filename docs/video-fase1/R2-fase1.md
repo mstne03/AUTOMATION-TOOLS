@@ -191,7 +191,7 @@ coincida con la de las rutas.
 |---|---|---|
 | T12 Medium · `disable_non_proxied_udp` no cierra WebRTC | **Abierto; más relevante en la frontera compuesta** (R2-4) | `tauri.conf.json:20` sin cambios; `CONTROL_JS` no retira WebRTC |
 | T12 Low · carrera del mutex con el relanzamiento del updater | Abierto (prueba manual) | `lib.rs` `adquirir`/`arrancar_con_instancia_unica` sin cambios |
-| T13 M1 · se rechaza todo `REPARSE_POINT` (OneDrive) | Abierto; falla cerrado | `lib.rs` `abrir_regular` rechaza `FILE_ATTRIBUTE_REPARSE_POINT` |
+| T13 M1 · se rechaza todo `REPARSE_POINT` (OneDrive) | Cerrado: OneDrive no se rechaza (placeholders disfrazados; medido el 29-11) | `lib.rs` `abrir_regular` |
 | T13 L2 · MP4 truncado con el nombre final si el proceso muere | Abierto | `copiar_a_destino_nuevo` escribe en el destino final; solo borra si falla en vida |
 | T13 L3 · `blocking_*` en comandos `async`, sin cerrojo de un diálogo a la vez | Abierto | `importar_recurso`, `exportar_mp4`, `elegir_*` sin mutex |
 | T17 Info 7–9 · tests de `postMessage` poco estrictos | Abierto, y se suma R2-2: el test de avisos valida un contrato falso | `preview.test.tsx:107-111` |
