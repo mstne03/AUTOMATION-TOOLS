@@ -308,10 +308,12 @@ describe("aceptación del motor (CA1, CA5, CA7, CA8)", () => {
   describe("CA8 sin_webgpu_y_sin_gpu", () => {
     it("sin GPU (forzada o real) y sondeo vacío: se elige h264_mf y la reserva se ve", async () => {
       expect(gpuForzadaApagada()).toBe(!SIN_GPU_REAL);
-      expect(await dependencias.sondear(herramientasFfmpeg(process.env.FFMPEG_DIR)!)).toEqual([]);
-      expect(ordenSegundaPasada([])).toEqual(["h264_mf"]);
-      expect(elegirModo("auto", [])).toBe("compatible");
-      expect(elegirModo("rapido", [])).toBe("compatible");
+      // Ningún codificador de GPU; h264_mf (Media Foundation, CPU) puede salir en el sondeo real.
+      const disp = await dependencias.sondear(herramientasFfmpeg(process.env.FFMPEG_DIR)!);
+      expect(disp.filter((c) => c !== "h264_mf")).toEqual([]);
+      expect(ordenSegundaPasada(disp)).toEqual(["h264_mf"]);
+      expect(elegirModo("auto", disp)).toBe("compatible");
+      expect(elegirModo("rapido", disp)).toBe("compatible");
     });
 
     it("el vídeo con fondo WebGPU sale con el degradado CSS y el job lo dice (nunca en silencio)", () => {
