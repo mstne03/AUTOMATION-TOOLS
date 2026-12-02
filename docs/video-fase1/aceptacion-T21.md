@@ -17,11 +17,14 @@ idénticos) coincide con la construcción de testigo de Marc
 (`ffmpeg.exe` `f8a83b58…6d85`, `ffprobe.exe` `d22d908e…e01`). **2026-11-21:** en `prepare-video-engine.sh`
 lo sustituye la reconstrucción local con `mjpeg` y `settb` (`7a3eb8ed…e24e`, `4f71455e…b28b`, #42), sin la
 que ningún clip de usuario renderizaba. **2026-11-22:** la sustituye la que añade el audio de HyperFrames
-(`46771c06…748d`, `e367eb8d…30e4`), sin la que ningún vídeo con voz o música renderizaba; falta confirmarla con una ejecución de CI de `ffmpeg-lgpl.yml`
-antes de una release. `release.yml` lo toma de la release
+(`46771c06…748d`, `e367eb8d…30e4`), sin la que ningún vídeo con voz o música renderizaba. **2026-12-02:** CI lo
+confirma ([ejecución 46892764752](https://github.com/mstne03/AUTOMATION-TOOLS/actions/runs/46892764752) de
+`ffmpeg-lgpl.yml` sobre `feat/21-aceptacion`): a y b idénticos, los mismos SHA-256 que fija
+`prepare-video-engine.sh`, y `empaquetar` OK con `REPO_FUENTE` = `mstne03/AUTOMATION-TOOLS` (avisos y tarball del
+código fuente). `release.yml` lo toma de la release
 `ffmpeg-lgpl-<rev>` (`vars.FFMPEG_LGPL_TAG`) con `FFMPEG_LGPL_DIR`, y el script rechaza `libmp3lame` en el
 ffmpeg y en el `dist/` empaquetados. Queda: prueba de Marc de `h264_nvenc` y `h264_mf` con ese build en un
-render real, la variable `REPO_FUENTE` y publicar la release desde `main` (código fuente correspondiente).
+render real, y publicar la release desde `main` (solo se puede tras el merge a `main`) y crear `FFMPEG_LGPL_TAG`.
 
 ## Resultados (máquina de Marc)
 
@@ -75,8 +78,7 @@ posterior: que el motor emita códigos.
 
 **Pendiente de Marc:**
 
-- Layout del editor a 900×600 (capturas nuevas): el timeline no llega al borde derecho, la fila
-  «Música» queda fuera de vista y las píldoras «Pendiente» se recortan.
+- ~~Layout del editor a 900×600~~: revisado en la app instalada el 02-12 (ver «QA manual»).
 - R2 restante: 2 Low (R2-3 IPC desde el iframe sin prueba; R2-4 WebRTC en la preview) y 3 Info, en `R2-fase1.md`.
 
 ## Pruebas negativas mínimas de la spec, sobre la rama integrada
@@ -116,7 +118,7 @@ siga vivo. Todas las suites de la columna «Suite» se han ejecutado en esta ram
   tras reproducir entero. Detalle en `video-mcp-server/spikes/INFORME-preview.md` («Medición M2»).
 - **M-5:** medir los sockets en escucha con la app real durante un render.
 - **Clips H.264:** importar y renderizar clips reales (`h264_mf` y `h264_nvenc`).
-- **CA8 sin GPU:** equipo real sin GPU; comprobar que se elige `h264_mf` y que la reserva se ve.
+- ~~**CA8 sin GPU**~~: hecha en un runner Windows sin GPU (02-12, ver «QA manual»).
 - **WebRTC:** en WebView2 y en la preview (heredado T12 Medium, R2-4); decidir el riesgo por escrito.
 - **OneDrive:** confirmar que el rechazo de `REPARSE_POINT` (T13 M1) no bloquea a usuarios de OneDrive.
 - **IPC desde el iframe:** probar a mano que la preview no llega a `sidecar_info` ni a `abrir_url` (R2-3).
@@ -125,14 +127,14 @@ siga vivo. Todas las suites de la columna «Suite» se han ejecutado en esta ram
 
 | Prueba | Resultado |
 |---|---|
-| Layout 900×600 | Arreglado en `2eaca69`; `layout_b_900x600` y `timeline_900x600` pasan. Falta el vistazo de Marc en la app instalada. |
+| Layout 900×600 | Arreglado en `2eaca69`; `layout_b_900x600` y `timeline_900x600` pasan. **App instalada (02-12)**, build local de `e385647` con área cliente de 900×600: Chat, lista de Vídeo y editor caben; el timeline llega al borde derecho y Música y Subtítulos se alcanzan con su scroll; la preview reproduce. Detalle menor: el spinner de carga de la lista de Vídeo sale descentrado a la derecha. Las píldoras «Pendiente» no se vieron (la voz ya estaba generada). |
 | M-4 instancia única | Pasa: la segunda instancia registra «Ya hay otra instancia de SEO Studio abierta.», sale con código 0 y no lanza otro sidecar. Las dos instancias tienen que arrancar con los mismos argumentos de WebView2; si no, la segunda muere al crear el WebView (`0x8007139F`) antes de llegar al mutex. |
 | R2-2 aviso de puertos | Visto con el sidecar real (E2E del 22-11 con los cuatro puertos ocupados por la app de Marc): «No hay preview: los puertos 47810 a 47813 están ocupados por otro programa…», sin `undefined`. |
 | R2-3 IPC desde el iframe | Pasa con matiz: `window.__TAURI_INTERNALS__` **existe** en el iframe (Tauri lo inyecta en todos los marcos), pero `invoke("sidecar_info")` e `invoke("abrir_url")` no reciben respuesta ni dejan rastro en el log de Tauri; `fetch("http://ipc.localhost/…")` lo bloquea la CSP. La barrera es la comprobación de origen de las capabilities (solo `core:default`, sin `remote`). |
 | R2-4 WebRTC y sonda de red | Cerrado (ver «Riesgos residuales aceptados» en la spec). `--force-webrtc-ip-handling-policy` no tiene efecto en WebView2. En el iframe: sin `RTCPeerConnection`, irrecuperable desde un iframe hijo, 0 paquetes. En el documento principal: `fetch`, `<img>` y WebSocket hacia la LAN bloqueados, 0 conexiones TCP; el UDP de STUN sigue saliendo (residual aceptado). |
 | M-5 sockets durante un render | Pasa (Rápido, 153 muestras cada 2 s): escuchas solo en loopback (API, preview 47810–47813, servidor de la composición de HyperFrames y, en desarrollo, Vite en `::1:1420`); ninguna de `chrome-headless-shell`. Salidas: el motor a `api.elevenlabs.io` (catálogo `GET /v1/voices` al abrir el diálogo de render, por `/voz/coste`; sin coste) y `app-ui` (Rust) a `kb.mstne.dev`. Ninguna desde la CLI ni desde el navegador del render. |
 | Clips H.264 | `h264_nvenc`: renders del 22-11 y del 26-11 de `video001` (con clip). `h264_mf`: la segunda pasada con sus argumentos sobre el mismo vídeo de 115 s con clip, 15 s, 12 Mbit/s, fotogramas correctos. |
-| CA8 sin GPU | Parcial: `VIDEO_FORZAR_SIN_GPU=1` solo apaga WebGPU, no los codificadores (el test de CA8 vacía el sondeo con un stub). En este equipo el render sale en Rápido con `h264_nvenc`. La elección de `h264_mf` sin GPU solo se puede ver en un equipo sin GPU. |
+| CA8 sin GPU | **Pasa (02-12) en un equipo real sin GPU**: runner `windows-latest` (único adaptador «Microsoft Hyper-V Video»), workflow `aceptacion-sin-gpu.yml` ([ejecución 46897840550](https://github.com/mstne03/AUTOMATION-TOOLS/actions/runs/46897840550)), `render:aceptacion` con `VIDEO_E2E_SIN_GPU_REAL=1` (sin `VIDEO_FORZAR_SIN_GPU` ni stub del sondeo), ffmpeg del instalador verificado por SHA-256: 11/11. El sondeo real da solo `h264_mf`; los dos renders salen en Compatible con `h264_mf` (202 s y 580 s para 13 s de vídeo) y el fondo `aurora` cae al degradado CSS con la reserva visible en el job. Se relanza con la etiqueta `ca8-sin-gpu` en una PR. |
 | OneDrive (T13 M1) | **No bloquea** (medido el 29-11 con `abrir_regular` sobre ficheros reales de OneDrive). Windows disfraza los placeholders de Cloud Files ante procesos normales: el handle ve `0x20` en un fichero descargado y `0x400020` (`RECALL_ON_DATA_ACCESS`, sin `REPARSE_POINT`) en uno solo en la nube. PowerShell sí muestra `ReparsePoint` (`0x180420`), y de ahí salió el «bloquea» del 26-11. El filtro solo rechaza symlinks, junctions y carpetas; un fichero solo en la nube se descarga al leerlo (no se ha probado la copia de uno, para no descargar ficheros de Marc). |
 | R2-1 importación con Rust real | Pasa (29-11, `pnpm tauri dev` con el motor real, diálogo nativo de Windows): foto y clip de 8 s añadidos a `video001`; un clip de 115 s, rechazado por el límite de 60 s; la bandeja queda vacía en los tres casos, también tras el error. Con la app instalada queda el vistazo de Marc. |
 | QA de la PR #27 (29-11) | Sobre `feat/21-aceptacion` (`7bbee11`) más el cierre de OneDrive: `pytest` 642 OK tras corregir `test_real_recurso_en_uso_409`, que escribía la bandeja en la ruta anterior a R2-1 (en CI se salta por falta de ffmpeg); `pnpm test` 401, `cargo test` 15, `npm test` 1168 y `pnpm e2e` 218, todo OK. Instalar la app y el vistazo a 900×600 en ella quedan para Marc (no se ejecuta el instalador desde una sesión de Claude Code). |
@@ -140,7 +142,8 @@ siga vivo. Todas las suites de la columna «Suite» se han ejecutado en esta ram
 ## Condiciones para `VIDEO_ENGINE=1` en el piloto local
 
 1. T0 aprobada, W3.x integradas (incluida W3.2: el build LGPL propio sustituye a BtbN con el SHA fijado;
-   código hecho, falta la prueba nvenc/mf de Marc y la release con el código fuente)
+   código hecho y CI confirma el SHA y el empaquetado el 02-12; falta la prueba nvenc/mf de Marc y publicar la
+   release con el código fuente desde `main`)
    y W3.5 (borrado del spike: **hecho**, SEO-107).
 2. M-4 cerrada, M-5 medida y M2 hecha (M2: **hecha**).
 3. R2-1 y R2-2 arreglados (hecho) y la importación probada con la app instalada (Rust real, no E2E simulados).
