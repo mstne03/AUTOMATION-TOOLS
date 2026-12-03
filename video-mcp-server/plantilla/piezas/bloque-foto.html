@@ -1,0 +1,41 @@
+<!doctype html>
+<!--
+  Bloque con foto. Capas de fuera adentro: fundido de entrada → golpe de cámara → punch-in → foto con Ken Burns.
+  composicion.ts rellena id, duración, imagen y datos (JSON escapado).
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <div id="{{ID}}" data-composition-id="{{ID}}" data-start="0" data-duration="{{DURACION}}" data-width="1080" data-height="1920">
+      <style>
+        #{{ID}} { position: relative; width: 1080px; height: 1920px; overflow: hidden; }
+        #{{ID}} .capa { position: absolute; inset: 0; }
+        #{{ID}}-img { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+      </style>
+      <div id="{{ID}}-escena" class="clip" data-start="0" data-duration="{{DURACION}}" data-track-index="0" data-layout-allow-overflow style="position: absolute; inset: 0; overflow: hidden">
+        <div id="{{ID}}-fundido" class="capa">
+          <div id="{{ID}}-golpe" class="capa">
+            <div id="{{ID}}-punch" class="capa">
+              <img id="{{ID}}-img" src="assets/{{IMG}}" alt="" />
+            </div>
+          </div>
+        </div>
+      </div>
+      <script id="{{ID}}-datos" type="application/json">{{DATOS}}</script>
+      <script>
+        (function () {
+          var id = "{{ID}}";
+          var d = JSON.parse(document.getElementById(id + "-datos").textContent);
+          var hf = HF.contexto("{{ID}}", {{INICIO}});
+          if (d.movimiento) {
+            hf.tween("#" + id + "-img", { scale: 1, x: 0, y: 0 }, { scale: 1.08, x: d.dx, y: d.dy }, 0, d.duracion, "none");
+          }
+          // Fundido, punch-in y golpe de cámara.
+          hf.envoltura(d);
+        })();
+      </script>
+    </div>
+  </body>
+</html>
