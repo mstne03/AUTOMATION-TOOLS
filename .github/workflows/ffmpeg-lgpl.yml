@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: bash video-mcp-server/ffmpeg-build/tests/run.sh
@@ -63,19 +63,19 @@ jobs:
       matrix:
         ejecucion: [a, b]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Puerta - ningún marcador de la Tarea 10 (antes de cualquier descarga)
         run: bash video-mcp-server/ffmpeg-build/comprobar-pendientes.sh
       - name: Construir (descarga verificada y compilación sin red)
         run: bash video-mcp-server/ffmpeg-build/construir.sh --fuentes "$RUNNER_TEMP/fuentes" --salida "$RUNNER_TEMP/build"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.ejecucion }}
           path: ${{ runner.temp }}/build
           if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.ejecucion == 'a'
         with:
           name: fuentes
@@ -93,14 +93,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-a
           path: ${{ runner.temp }}/a
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-b
           path: ${{ runner.temp }}/b
@@ -132,14 +132,14 @@ jobs:
     outputs:
       sha256: ${{ steps.paquete.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-a
           path: ${{ runner.temp }}/a
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: fuentes
           path: ${{ runner.temp }}/fuentes
@@ -155,7 +155,7 @@ jobs:
           bash video-mcp-server/ffmpeg-build/empaquetar-fuente.sh --rev "$rev" \
             "$RUNNER_TEMP/fuentes" "$RUNNER_TEMP/publicacion" "$RUNNER_TEMP/publicacion"
           echo "sha256=$(sha256sum "$RUNNER_TEMP/publicacion/ffmpeg-fuente-correspondiente-$rev.tar.xz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: publicacion
           path: ${{ runner.temp }}/publicacion
@@ -172,7 +172,7 @@ jobs:
       attestations: write
     steps:
       # Solo para comprobar la rama y leer la versión del lock: de este árbol no se ejecuta nada.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -186,11 +186,11 @@ jobs:
           [ "$REPO_FUENTE" = "$GITHUB_REPOSITORY" ] \
             || { echo "::error::Solo se publica desde el repositorio público de la oferta (REPO_FUENTE, R7)"; exit 1; }
           echo "rev=$(awk -F'\t' '$1 == "ffmpeg" {print $2}' video-mcp-server/ffmpeg-build/fuentes.lock)-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-a
           path: ${{ runner.temp }}/dist
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: publicacion
           path: ${{ runner.temp }}/dist
@@ -208,7 +208,7 @@ jobs:
           sha256sum -c SHA256SUMS
           fuente=$(sha256sum "ffmpeg-fuente-correspondiente-$REV.tar.xz" | cut -d' ' -f1)
           [ "$fuente" = "$ESPERADO_FUENTE" ] || { echo "::error::tarball de fuente $fuente ≠ empaquetado $ESPERADO_FUENTE"; exit 1; }
-      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             ${{ runner.temp }}/dist/ffmpeg.exe
