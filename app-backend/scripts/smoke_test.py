@@ -795,9 +795,13 @@ def arrancar_y_comprobar(
         if motor is None:
             # Release sin VIDEO_ENGINE: el módulo no instalado es un 503 legible, no un 500.
             st, cuerpo = get(base, "/video/capacidades")
-            assert st == 503 and "no está instalado" in json.loads(cuerpo)["detail"], (
-                f"GET /video/capacidades sin motor -> {st}: {cuerpo}"
-            )
+            # El 503 lleva detail = {"mensaje", "codigo"}, como el resto de errores del módulo.
+            detalle = json.loads(cuerpo).get("detail") if st == 503 else None
+            assert (
+                isinstance(detalle, dict)
+                and detalle.get("codigo") == "no_disponible"
+                and "no está instalado" in detalle.get("mensaje", "")
+            ), f"GET /video/capacidades sin motor -> {st}: {cuerpo}"
             print("Sin video-engine junto al binario: GET /video/capacidades da 503 (módulo no instalado)")
         elif dist_alterado:
             comprobar_dist_alterado(base, estado, proc.pid, dist_alterado)
