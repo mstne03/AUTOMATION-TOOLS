@@ -19,12 +19,18 @@
 # Despues, en el VPS: bash deploy/publish-app.sh vX.Y.Z (kb-seo/deploy) para servir
 # latest.json y el instalador en https://kb.mstne.dev/app/.
 #
-# Seguridad: este job tiene la clave que firma las actualizaciones de todos los usuarios.
+# Seguridad: la clave firma las actualizaciones de todos los usuarios.
+#   - Dos jobs (SEO-133). «windows» compila SIN la clave y con un token de solo lectura: ahí se
+#     ejecuta el código de todas las dependencias (pnpm, cargo y sus build.rs, npm del motor).
+#     «firma» no ejecuta nada de eso: baja el instalador como artefacto, lo firma con la CLI de
+#     Tauri fijada en .github/firma (npm ci --ignore-scripts), verifica la firma con la pubkey de
+#     tauri.conf.json y crea la release. Solo él tiene el environment "release" y contents: write.
 #   - Actions fijadas por SHA (una etiqueta como v0 la puede mover quien controle esa action).
 #   - Sin cachés: un caché lo puede escribir otro workflow y el build lo usaría sin verificarlo.
 #   - Environment "release": los secretos de firma viven ahí, no en el repositorio, y solo los
-#     ve un job aprobado a mano (Settings > Environments > release > Required reviewers).
-#   - Solo tags sobre un commit de main.
+#     ve un job aprobado a mano (Settings > Environments > release > Required reviewers) sobre
+#     un tag v* (política de despliegue del environment).
+#   - Solo tags sobre un commit de main. workflow_dispatch solo compila (prueba del build sin firma).
 name: release
 
 on:
@@ -37,9 +43,8 @@ permissions: {}
 jobs:
   windows:
     runs-on: windows-latest
-    environment: release
     permissions:
-      contents: write # crear la release y subir el instalador
+      contents: read
     defaults:
       run:
         shell: bash
@@ -91,18 +96,25 @@ jobs:
       # ffmpeg: el LGPL propio de la release ffmpeg-lgpl-<rev> de este repo (ffmpeg-lgpl.yml, W3.2), nunca
       # BtbN ni el del runner. FFMPEG_LGPL_TAG es esa etiqueta; el control es el SHA-256 fijado en el script,
       # que aborta si no coincide. La release sube LICENSES/* planos: se recolocan como en construir.sh.
-      - name: Motor de vídeo - empaquetado y tests
+      # SEO-134: el token solo está en este paso, que no ejecuta código de terceros (solo gh). El npm ci
+      # del motor va en el siguiente, sin token.
+      - name: Motor de vídeo - descargar el ffmpeg LGPL
         if: vars.VIDEO_ENGINE == '1'
         env:
           GH_TOKEN: ${{ github.token }}
           FFMPEG_LGPL_TAG: ${{ vars.FFMPEG_LGPL_TAG }}
         run: |
           [[ "$FFMPEG_LGPL_TAG" =~ ^ffmpeg-lgpl-[A-Za-z0-9_.-]+$ ]] || { echo "::error::Falta FFMPEG_LGPL_TAG (release ffmpeg-lgpl-<rev>)"; exit 1; }
-          export FFMPEG_LGPL_DIR="$RUNNER_TEMP/ffmpeg-lgpl"
-          mkdir -p "$FFMPEG_LGPL_DIR/LICENSES"
-          gh release download "$FFMPEG_LGPL_TAG" --repo "$GITHUB_REPOSITORY" --dir "$FFMPEG_LGPL_DIR" \
+          dir="$RUNNER_TEMP/ffmpeg-lgpl"
+          mkdir -p "$dir/LICENSES"
+          gh release download "$FFMPEG_LGPL_TAG" --repo "$GITHUB_REPOSITORY" --dir "$dir" \
             --pattern ffmpeg.exe --pattern ffprobe.exe --pattern '*.txt'
-          find "$FFMPEG_LGPL_DIR" -maxdepth 1 -name '*.txt' ! -name LEEME-FFMPEG.txt -exec mv -t "$FFMPEG_LGPL_DIR/LICENSES" {} +
+          find "$dir" -maxdepth 1 -name '*.txt' ! -name LEEME-FFMPEG.txt -exec mv -t "$dir/LICENSES" {} +
+
+      - name: Motor de vídeo - empaquetado y tests
+        if: vars.VIDEO_ENGINE == '1'
+        run: |
+          export FFMPEG_LGPL_DIR="$RUNNER_TEMP/ffmpeg-lgpl"
           (cd app-ui && bash scripts/prepare-video-engine.sh)
           (cd video-mcp-server && npm test)
 
@@ -140,19 +152,11 @@ jobs:
           pnpm test
           pnpm typecheck
 
-      - name: Tauri build + firma + release (borrador)
-        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: app-ui
-          tagName: ${{ github.ref_name }}
-          releaseName: "SEO Studio ${{ github.ref_name }}"
-          releaseBody: "Instalador para Windows x64 (sin firma de código: SmartScreen avisará; ver app-ui/README.md)."
-          releaseDraft: true
-          includeUpdaterJson: true
+      # Sin la clave (SEO-133): createUpdaterArtifacts=false para este build, así Tauri no pide la
+      # privada. En NSIS el artefacto del updater es el propio -setup.exe; lo firma el job «firma».
+      - name: Tauri build (sin firma)
+        working-directory: app-ui
+        run: pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       # Pitfall del informe (2.1): que el instalador lleve el sidecar recién compilado.
       - name: Verificar que el sidecar del bundle es el de este build
@@ -173,9 +177,96 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: seo-studio-windows
-          path: |
-            app-ui/src-tauri/target/release/bundle/nsis/*-setup.exe
-            app-ui/src-tauri/target/release/bundle/nsis/*-setup.exe.sig
-            app-ui/src-tauri/target/release/bundle/nsis/latest.json
+          name: seo-studio-windows-sin-firma
+          path: app-ui/src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
+
+  # Firma del updater y release (SEO-133). Este job no ejecuta código de dependencias del producto:
+  # nada de pnpm install, cargo ni npm ci con scripts. Lo único de terceros que corre con la clave en
+  # el entorno es la CLI de Tauri fijada por versión e integridad en .github/firma/package-lock.json.
+  firma:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write # crear la release y subir el instalador
+    env:
+      NOTAS: "Instalador para Windows x64 (sin firma de código: SmartScreen avisará; ver app-ui/README.md)."
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/firma
+            app-ui/src-tauri/tauri.conf.json
+          sparse-checkout-cone-mode: false
+
+      # v4 solo cachea con el input `cache`, que aquí no se pone.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+        with:
+          node-version: 22
+
+      - name: CLI de Tauri fijada, sin scripts de instalación
+        working-directory: .github/firma
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: minisign para verificar la firma
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: seo-studio-windows-sin-firma
+          path: ${{ runner.temp }}/release
+
+      # GitHub cambia los espacios del nombre de un asset por puntos: se renombra antes para que el
+      # nombre firmado, el asset y la URL de latest.json coincidan (lo que hacía tauri-action).
+      - name: Firmar el instalador (única etapa con la clave)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          cd "$RUNNER_TEMP/release"
+          shopt -s nullglob
+          f=(*-setup.exe)
+          [ "${#f[@]}" -eq 1 ] || { echo "Se esperaba un único -setup.exe y hay ${#f[@]}" >&2; exit 1; }
+          n="${f[0]// /.}"
+          [ "$n" = "${f[0]}" ] || mv -- "${f[0]}" "$n"
+          "$GITHUB_WORKSPACE/.github/firma/node_modules/.bin/tauri" signer sign "$n" < /dev/null
+
+      - name: latest.json
+        run: |
+          cd "$RUNNER_TEMP/release"
+          v=$(jq -r .version "$GITHUB_WORKSPACE/app-ui/src-tauri/tauri.conf.json")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "El tag ${GITHUB_REF_NAME} no coincide con v$v" >&2; exit 1; }
+          f=(*-setup.exe)
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/${f[0]}"
+          jq -n --arg v "$v" --arg notas "$NOTAS" --arg fecha "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                --arg sig "$(cat "${f[0]}.sig")" --arg url "$url" \
+            '{version: $v, notes: $notas, pub_date: $fecha,
+              platforms: {"windows-x86_64": {signature: $sig, url: $url},
+                          "windows-x86_64-nsis": {signature: $sig, url: $url}}}' > latest.json
+          cat latest.json
+
+      # Lo que comprobará el updater de cada usuario: cada firma de latest.json, contra la pubkey
+      # de tauri.conf.json, sobre el instalador que se publica.
+      - name: Verificar latest.json e instalador con la pubkey
+        run: |
+          cd "$RUNNER_TEMP/release"
+          jq -r .plugins.updater.pubkey "$GITHUB_WORKSPACE/app-ui/src-tauri/tauri.conf.json" | base64 -d > "$RUNNER_TEMP/pub.minisign"
+          f=(*-setup.exe)
+          [ "$(jq -r '.platforms | length' latest.json)" -eq 2 ] || { echo "latest.json no tiene las dos plataformas" >&2; exit 1; }
+          jq -r '.platforms[] | "\(.signature)\t\(.url)"' latest.json | while IFS=$'\t' read -r sig url; do
+            [ "${url##*/}" = "${f[0]}" ] || { echo "La URL $url no apunta a ${f[0]}" >&2; exit 1; }
+            base64 -d <<< "$sig" > "$RUNNER_TEMP/firma.minisig"
+            minisign -V -p "$RUNNER_TEMP/pub.minisign" -m "${f[0]}" -x "$RUNNER_TEMP/firma.minisig"
+          done
+
+      - name: Release (borrador)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/release"
+          f=(*-setup.exe)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "SEO Studio $GITHUB_REF_NAME" --notes "$NOTAS" "${f[0]}" "${f[0]}.sig" latest.json

@@ -176,10 +176,14 @@ updater (la que la app verifica), no SmartScreen.
 ### Publicar una versión
 
 1. Subir `version` en `tauri.conf.json` y `Cargo.toml`; commit; `git tag vX.Y.Z; git push --tags`.
-2. `.github/workflows/release.yml` (windows-latest): tests del sidecar, modelo, PyInstaller,
-   motor de vídeo solo con `VIDEO_ENGINE=1` (si no, el marcador), smoke test, `prepare-sidecar.sh`, tests de la UI, `tauri-action` (build + firma + release
-   **en borrador** con `-setup.exe`, `.sig` y `latest.json`) y comprobación del hash del sidecar.
-3. Revisar y publicar el borrador en GitHub.
+2. `.github/workflows/release.yml`, en dos jobs. `windows` (windows-latest, sin la clave y con
+   token de solo lectura): tests del sidecar, modelo, PyInstaller, motor de vídeo solo con
+   `VIDEO_ENGINE=1` (si no, el marcador), smoke test, `prepare-sidecar.sh`, tests de la UI,
+   `tauri build` sin firma y comprobación del hash del sidecar. `firma` (ubuntu, environment
+   `release`, aprobación manual): firma el `-setup.exe` con la CLI de Tauri fijada en
+   `.github/firma`, genera `latest.json`, lo verifica con la `pubkey` de `tauri.conf.json` y crea
+   la release **en borrador** con `-setup.exe`, `.sig` y `latest.json`.
+3. Aprobar el job `firma` (Actions), revisar y publicar el borrador en GitHub.
 4. En el VPS: `GITHUB_REPO=owner/repo bash ~/kb-seo/app/deploy/publish-app.sh vX.Y.Z`
    (descarga los tres ficheros, reescribe las URL de `latest.json` hacia `kb.mstne.dev/app/`
    y los deja en `/var/www/app` de forma atómica). El VPS no tiene ninguna clave: CI firma,
