@@ -49,7 +49,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # para comprobar que el tag está en main
           persist-credentials: false
@@ -66,15 +66,15 @@ jobs:
           v="v$(jq -r .version app-ui/src-tauri/tauri.conf.json)"
           [ "$v" = "${GITHUB_REF_NAME}" ] || { echo "El tag ${GITHUB_REF_NAME} no coincide con $v" >&2; exit 1; }
 
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.12"
           enable-cache: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9
       # v4 solo cachea con el input `cache`, que aquí no se pone (la caché automática es de la v5).
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version: 22
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
@@ -175,7 +175,7 @@ jobs:
           fi
           ls -la app-ui/src-tauri/target/release/bundle/nsis/
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: seo-studio-windows-sin-firma
           path: app-ui/src-tauri/target/release/bundle/nsis/*-setup.exe
@@ -194,7 +194,7 @@ jobs:
     env:
       NOTAS: "Instalador para Windows x64 (sin firma de código: SmartScreen avisará; ver app-ui/README.md)."
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
@@ -203,7 +203,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       # v4 solo cachea con el input `cache`, que aquí no se pone.
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version: 22
 
@@ -214,7 +214,7 @@ jobs:
       - name: minisign para verificar la firma
         run: sudo apt-get update -qq && sudo apt-get install -y -qq minisign
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: seo-studio-windows-sin-firma
           path: ${{ runner.temp }}/release
