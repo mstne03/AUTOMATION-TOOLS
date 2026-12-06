@@ -20,7 +20,7 @@ updates:
       python: { update-types: [minor, patch] }
 
   - package-ecosystem: npm
-    directories: [/app-ui, /video-mcp-server]
+    directories: [/app-ui, /video-mcp-server, /.github/firma]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 5
