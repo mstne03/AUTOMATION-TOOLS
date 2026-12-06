@@ -29,6 +29,44 @@ from mcp_server.server import mcp as kb_mcp
 from youtube_mcp.server import mcp as yt_mcp
 from youtube_mcp.utils.quota import QUOTA_COSTS
 
+# Solo lo listado aqui se ejecuta sin aprobacion. Una tool nueva sin clasificar cae en
+# "write" (falla en cerrado, ver risk_of) y test_registry exige clasificarla.
+READ = {
+    "buscar_kb",
+    "estado_kb",
+    "listar_fuentes",
+    "transcribe_local",
+    "youtube_analytics_content_type_breakdown",
+    "youtube_analytics_daily",
+    "youtube_analytics_day_of_week",
+    "youtube_analytics_demographics",
+    "youtube_analytics_geography",
+    "youtube_analytics_overview",
+    "youtube_analytics_retention",
+    "youtube_analytics_revenue",
+    "youtube_analytics_revenue_by_video",
+    "youtube_analytics_top_shorts",
+    "youtube_analytics_top_videos",
+    "youtube_analytics_traffic_sources",
+    "youtube_analytics_video_detail",
+    "youtube_auth_status",
+    "youtube_get_categories",
+    "youtube_get_channel",
+    "youtube_get_transcript",
+    "youtube_get_video",
+    "youtube_list_captions",
+    "youtube_list_comments",
+    "youtube_list_playlists",
+    "youtube_list_videos",
+    "youtube_reporting_download",
+    "youtube_reporting_list_jobs",
+    "youtube_reporting_list_reports",
+    "youtube_reporting_list_types",
+    "youtube_retention_moments",
+    "youtube_search",
+    "youtube_search_suggestions",
+    "youtube_trending",
+}
 DESTRUCTIVE = {"youtube_delete_video"}
 WRITE = {
     "guardar_en_kb_privada",
@@ -102,7 +140,9 @@ def risk_of(name: str) -> str:
         return "destructive"
     if name in WRITE:
         return "write"
-    return "read"
+    if name in READ:
+        return "read"
+    return "write"  # sin clasificar: pasa por el gate de aprobacion
 
 
 def quota_of(name: str) -> dict | None:
