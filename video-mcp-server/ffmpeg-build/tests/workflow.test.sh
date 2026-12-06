@@ -35,7 +35,8 @@ done
 P=$(bloque publicar)
 afirmar "publicar: if con refs/heads/main" grep -q "^    if: .*github.ref == 'refs/heads/main'" <<<"$P"
 afirmar "publicar: git merge-base --is-ancestor" grep -q 'git merge-base --is-ancestor "$GITHUB_SHA" origin/main' <<<"$P"
-afirmar "publicar: environment: release" grep -qx '    environment: release' <<<"$P"
+afirmar "publicar: environment propio ffmpeg-release" grep -qx '    environment: ffmpeg-release' <<<"$P"
+negar "publicar: no usa el environment release (clave del updater)" grep -qx '    environment: release' <<<"$P"
 afirmar "publicar: ESPERADO viene de verificar" grep -qF 'ESPERADO: ${{ needs.verificar.outputs.sha256 }}' <<<"$P"
 afirmar "publicar: ESPERADO_FUENTE viene de empaquetar" grep -qF 'ESPERADO_FUENTE: ${{ needs.empaquetar.outputs.sha256 }}' <<<"$P"
 # Las comparaciones en sí, con su salida de error: declarar ESPERADO no compara nada.
