@@ -7,7 +7,7 @@
 #   verificar   Windows: a y b idénticos bit a bit; listados exactos, licencia, PE, importaciones
 #               y pruebas funcionales sobre el .exe real.
 #   empaquetar  revalida las fuentes contra fuentes.lock; avisos y tarball del código fuente.
-#   publicar    solo a mano, desde main, con el environment `release` aprobado.
+#   publicar    solo a mano, desde main, con el environment `ffmpeg-release` aprobado.
 #
 # Seguridad del propio workflow (I9, R0 H2/L2, R1):
 #   - permissions: {} en el workflow y en pruebas/verificar/empaquetar (su checkout es anónimo:
@@ -31,7 +31,7 @@ on:
         type: boolean
         default: false
       publicar:
-        description: "Publicar la release (solo desde main y con el environment release aprobado)"
+        description: "Publicar la release (solo desde main y con el environment ffmpeg-release aprobado)"
         type: boolean
         default: false
   push:
@@ -165,7 +165,7 @@ jobs:
     needs: [verificar, empaquetar]
     if: github.event_name == 'workflow_dispatch' && inputs.publicar && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: release
+    environment: ffmpeg-release
     permissions:
       contents: write # crear la release
       id-token: write # atestación de procedencia
