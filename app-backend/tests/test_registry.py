@@ -83,3 +83,19 @@ def test_call_drops_empties_only_in_omit_if_empty():
     )
     assert spec.call({"a": "", "b": "", "c": []}) == ("", "def", None)  # a no esta en el conjunto
     assert spec.call({"a": "x", "b": "y", "c": ["t"]}) == ("x", "y", ["t"])
+
+
+def test_every_tool_is_classified_in_exactly_one_set():
+    """Una tool nueva sin clasificar no debe colarse como lectura (SEO-135)."""
+    conjuntos = (registry.READ, registry.WRITE, registry.DESTRUCTIVE)
+    nombres = {s.name for s in registry.build()}
+    sin_clasificar = nombres - set().union(*conjuntos)
+    assert not sin_clasificar, f"Clasifica en READ/WRITE/DESTRUCTIVE: {sorted(sin_clasificar)}"
+    for n in nombres:
+        assert sum(n in c for c in conjuntos) == 1, n
+    obsoletas = set().union(*conjuntos) - nombres
+    assert not obsoletas, f"Tools clasificadas que ya no existen: {sorted(obsoletas)}"
+
+
+def test_unclassified_tool_fails_closed():
+    assert registry.risk_of("tool_nueva_sin_clasificar") == "write"
