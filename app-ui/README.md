@@ -202,6 +202,18 @@ hash. El flujo real de publicación (subida/borrado en YouTube) no se repitió e
   scripts externos. `capabilities/default.json` solo concede `core:default`. El updater, el
   sidecar y el diálogo "Elegir vídeo…" (`elegir_video`, `tauri-plugin-dialog`) se manejan
   desde Rust: el WebView no recibe permisos de ningún plugin.
+- **Riesgo residual aceptado (SEO-136): `connect-src http://127.0.0.1:*`.** El puerto del
+  sidecar es efímero y solo se conoce tras arrancarlo, pero la CSP se fija al construir la
+  app, antes de `setup`. Un XSS en el WebView podría así hablar con cualquier servicio de
+  loopback sin autenticación (Ollama, LM Studio). Tauri 2 permite cambiar la CSP en tiempo
+  de ejecución (`context.config_mut()` antes de `build`), pero exigiría reservar el puerto
+  en Rust y pasárselo al sidecar (TOCTOU, fallo si está ocupado) o rediseñar el arranque,
+  además de tocar el contrato del sidecar y los E2E, a cambio de cubrir un escenario que hoy
+  no tiene vector. Mitigaciones vigentes: no hay ningún sumidero HTML (`innerHTML`,
+  `dangerouslySetInnerHTML`); la salida del modelo nunca se pinta como HTML; `script-src`
+  cae en `default-src 'self'` (sin scripts en línea ni externos); el WebView solo tiene
+  `core:default`; el sidecar exige token en cada petición. Reabrir si aparece un sumidero
+  HTML o si la UI carga contenido de terceros.
 - La clave de Anthropic se envía una vez con `PUT /settings` y la API nunca la devuelve;
   los campos de clave son `type=password` y se vacían tras guardar.
 - La salida del modelo es entrada no confiable: el Markdown se renderiza como elementos
