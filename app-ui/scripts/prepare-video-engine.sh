@@ -99,9 +99,12 @@ mkdir -p "$DEST"/{node,app,ffmpeg,LICENSES}
 
 echo "== Motor: build"
 # dist se borra antes: tsc no elimina los .js de fuentes que ya no existen. Este npm ci (de
-# desarrollo, no se empaqueta) sí ejecuta scripts de instalación: esbuild, que usan tsx/vitest, los
-# necesita para validar su binario; el lockfile fija versión e integridad de cada paquete.
-(cd "$MOTOR" && rm -rf dist && npm ci --no-audit --no-fund && npm run build)
+# desarrollo, no se empaqueta) tampoco ejecuta scripts de terceros (SEO-134): solo se lanzan, a
+# mano, los dos que hacen falta. El de esbuild (tsx/vitest), que valida su binario, y el
+# postinstall propio, que aplica el parche de HyperFrames para los tests. El lockfile fija
+# versión e integridad de cada paquete.
+(cd "$MOTOR" && rm -rf dist && npm ci --ignore-scripts --no-audit --no-fund \
+  && npm rebuild esbuild && npm run postinstall && npm run build)
 [ "$(cd "$MOTOR" && node -p 'require("./node_modules/hyperframes/package.json").version')" = "$HYPERFRAMES_VERSION" ] \
   || falla "video-mcp-server no usa hyperframes $HYPERFRAMES_VERSION"
 
