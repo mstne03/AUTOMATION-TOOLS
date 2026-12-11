@@ -2,7 +2,7 @@
  *  legible y preguntas sugeridas. Los datos salen de GET /youtube/channel (caché de 10 min). */
 import { Film, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router";
-import { useCanal, useYoutubeStatus } from "../api/queries";
+import { useActualizarCanal, useCanal, useYoutubeStatus } from "../api/queries";
 import type { CanalPanel } from "../api/types";
 import { formatearNumero, haceCuanto, horaLocal, reinicioCuota } from "../formato";
 import { Button, Chip, EmptyState, Mono } from "../ui";
@@ -61,6 +61,7 @@ export function CanalScreen() {
   const autorizado = yt.data?.auth.authenticated ?? false;
   const perfil = yt.data?.auth.profile ?? "";
   const canal = useCanal(autorizado ? perfil : undefined);
+  const actualizar = useActualizarCanal(perfil);
   const preguntar = (mensaje: string) => navegar("/chat", { state: { mensaje } });
   const panel = canal.data;
   const nombre = panel ? panel.canal.handle ?? panel.canal.titulo : perfil;
@@ -112,7 +113,7 @@ export function CanalScreen() {
               <h2 id="canal-ultimos" className={s.h2}>
                 Últimos vídeos
               </h2>
-              <Button size="sm" variant="ghost" onClick={() => void canal.refetch()} loading={canal.isFetching} data-testid="canal-actualizar">
+              <Button size="sm" variant="ghost" onClick={() => void actualizar()} loading={canal.isFetching} data-testid="canal-actualizar">
                 Actualizar
               </Button>
             </div>
