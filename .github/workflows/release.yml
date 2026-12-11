@@ -76,7 +76,7 @@ jobs:
       # v4 solo cachea con el input `cache`, que aquí no se pone (la caché automática es de la v5).
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
-          node-version: 22
+          node-version: 24
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
           toolchain: stable
@@ -205,7 +205,7 @@ jobs:
       # v4 solo cachea con el input `cache`, que aquí no se pone.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
-          node-version: 22
+          node-version: 24
 
       - name: CLI de Tauri fijada, sin scripts de instalación
         working-directory: .github/firma
