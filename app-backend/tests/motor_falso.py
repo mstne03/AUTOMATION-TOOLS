@@ -29,6 +29,19 @@ async def dormir(segundos: float) -> str:
 
 
 @mcp.tool()
+def lanzar_aparte() -> str:
+    """Como Puppeteer con `detached: true` (I7): hijos en otra sesión y otro grupo, fuera del killpg del SDK.
+    `sh` con su `sleep` (un nieto) y un `sleep` directo. Devuelve sus PID separados por espacios."""
+    import shutil
+    import subprocess
+
+    sh, sleep = shutil.which("sh") or "/bin/sh", shutil.which("sleep") or "/bin/sleep"
+    comun = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "start_new_session": True, "close_fds": True}
+    pids = [subprocess.Popen([sh, "-c", "sleep 300; :"], **comun).pid, subprocess.Popen([sleep, "300"], **comun).pid]
+    return " ".join(map(str, pids))
+
+
+@mcp.tool()
 def morir() -> str:
     os._exit(1)
 
