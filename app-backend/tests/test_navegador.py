@@ -1034,7 +1034,7 @@ async def _app(tmp_path, fake_anthropic, transporte=None):
     )
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as c,
     ):
         yield app, c
 
@@ -1370,3 +1370,66 @@ def test_quien_puede_usar_el_navegador():
     # preview.py (T10) solo comprueba que lo que sirve no cuelga de un enlace (no descarga ni lanza nada).
     assert usos.pop("preview.py") - {"<módulo>"} <= {"es_enlace", "comprobar_ancestros", "NavegadorError"}
     assert {m: u for m, u in usos.items() if u} == {}
+
+
+# ------------------------------------------------------------------ SEO-125: L3 y L4
+
+
+def test_borrar_aborta_si_la_carpeta_cambia_entre_lstat_y_scandir(tmp_path, monkeypatch):
+    """L4: si la carpeta se sustituye tras el `lstat`, `_borrar` no recorre la nueva."""
+    d = tmp_path / "d"
+    d.mkdir()
+    (d / "dentro.txt").write_text("x")
+    apartada = tmp_path / "apartada"
+    original = os.scandir
+
+    def cambiazo(ruta):
+        if Path(ruta) == d:
+            os.rename(d, apartada)  # otro objeto en la misma ruta: distinto st_ino
+            d.mkdir()
+            (d / "ajeno.txt").write_text("y")
+        return original(ruta)
+
+    monkeypatch.setattr(navegador.os, "scandir", cambiazo)
+    with pytest.raises(NavegadorError):
+        navegador._borrar(d)
+    assert (d / "ajeno.txt").exists() and (apartada / "dentro.txt").exists()
+
+
+def test_cancelar_corta_la_descarga_sin_dejar_restos(cft_falso):
+    """L3: con la bandera activada a mitad de descarga, el hilo para y borra el zip a medias."""
+    _, datos = cft_falso
+    cancelar = threading.Event()
+
+    def trozos():
+        for i, t in enumerate(_trozos(datos, 5)):
+            if i == 2:
+                cancelar.set()
+            yield t
+
+    t = _Transporte(lambda r: httpx.Response(200, content=trozos()))
+    d = navegador.Descargador(t, cancelar)
+    assert d.reservar()
+    d.ejecutar()
+    e = d.estado()
+    assert e["estado"] == "error" and e["error"] == navegador.MENSAJE_CANCELADA
+    assert e["descargado"] < len(datos) and navegador.instalado() is None and _restos() == []
+
+
+async def test_cerrar_el_lifespan_cancela_la_descarga(cft_falso, tmp_path, fake_anthropic):
+    """L3: el descargador comparte la bandera de cierre del lifespan."""
+    async with _app(tmp_path, fake_anthropic, _sirve(b"")) as (app, _):
+        bandera = app.state.navegador._cancelar
+        assert bandera is app.state.cierre and not bandera.is_set()
+    assert bandera.is_set()
+
+
+def test_python_con_el_parche_de_zipfile():
+    """LOW-5: CVE-2024-0450 (zip con entradas solapadas) está corregido desde 3.12.2."""
+    import tomllib
+
+    raiz = Path(__file__).resolve().parent.parent
+    requisito = ">=3.12.2,<3.13"
+    assert tomllib.loads((raiz / "pyproject.toml").read_text("utf-8"))["project"]["requires-python"] == requisito
+    assert tomllib.loads((raiz / "uv.lock").read_text("utf-8"))["requires-python"] == ">=3.12.2, <3.13"
+    assert sys.version_info >= (3, 12, 2)

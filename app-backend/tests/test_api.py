@@ -31,7 +31,7 @@ async def client(tmp_path, fake_anthropic):
     )
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as c:
             c.fake = fake
             yield c
 
@@ -270,3 +270,11 @@ async def test_borrar_clave_anthropic_borra_el_fichero(client, monkeypatch):
     assert (await client.get("/settings", headers=AUTH)).json()["has_anthropic_key"] is False
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-entorno")
     assert (await client.get("/settings", headers=AUTH)).json()["has_anthropic_key"] is True
+
+
+async def test_host_ajeno_rechazado(client):
+    """L6 (SEO-125): un Host que no es loopback (DNS rebinding) no llega a las rutas; el 400 lleva CSP."""
+    r = await client.get("/settings", headers={**AUTH, "Host": "evil.example:8765"})
+    assert r.status_code == 400 and "content-security-policy" in r.headers
+    for host in ("127.0.0.1:8765", "localhost:8765"):
+        assert (await client.get("/settings", headers={**AUTH, "Host": host})).status_code == 200
