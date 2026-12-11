@@ -62,12 +62,36 @@ async def client(make_client):
         yield c
 
 
+async def _guardar_y_borrar(client, fallar_a_medias: bool = False) -> None:
+    from app_backend import config
+    from app_backend.main import yt_auth
+
+    try:
+        r = await client.put("/settings", json={"elevenlabs_api_key": "xi-buena"}, headers=AUTH)
+        assert r.json()["has_elevenlabs_key"] is True
+        assert "xi-buena" not in r.text
+        assert not fallar_a_medias, "fallo simulado con la clave guardada"
+        r = await client.put("/settings", json={"elevenlabs_api_key": ""}, headers=AUTH)
+        assert r.json()["has_elevenlabs_key"] is False
+        assert yt_auth.store.get(config.ELEVENLABS_KEY) is None
+    finally:
+        # SEO-118: si una aserción de arriba falla, la clave no se queda en el almacén para el test siguiente.
+        if yt_auth.store.get(config.ELEVENLABS_KEY) is not None:
+            yt_auth.store.delete(config.ELEVENLABS_KEY)
+
+
 async def test_guardar_y_borrar_clave_elevenlabs(client):
-    r = await client.put("/settings", json={"elevenlabs_api_key": "xi-buena"}, headers=AUTH)
-    assert r.json()["has_elevenlabs_key"] is True
-    assert "xi-buena" not in r.text
-    r = await client.put("/settings", json={"elevenlabs_api_key": ""}, headers=AUTH)
-    assert r.json()["has_elevenlabs_key"] is False
+    await _guardar_y_borrar(client)
+
+
+async def test_guardar_y_borrar_que_falla_a_medias_no_deja_la_clave(client):
+    """SEO-118: el borrado va en `finally`; sin él, la clave de prueba quedaría en el almacén al fallar el test."""
+    from app_backend import config
+    from app_backend.main import yt_auth
+
+    with pytest.raises(AssertionError, match="fallo simulado"):
+        await _guardar_y_borrar(client, fallar_a_medias=True)
+    assert yt_auth.store.get(config.ELEVENLABS_KEY) is None
 
 
 async def test_validar_clave_elevenlabs_buena(client):
