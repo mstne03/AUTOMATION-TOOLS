@@ -45,7 +45,7 @@
     "jsdom": "^28",
     "style-dictionary": "^5.7.0",
     "stylelint": "^17.16.0",
-    "typescript": "~6.0.3",
+    "typescript": "~7.0.2",
     "vite": "^8.0.16",
     "vitest": "^4.1.12"
   }
