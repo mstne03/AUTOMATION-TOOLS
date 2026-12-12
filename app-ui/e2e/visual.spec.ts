@@ -123,6 +123,28 @@ const TAMANOS = [
   { ancho: 900, alto: 600 },
 ];
 
+/** Deja la pantalla lista para capturar: reloj fijo, tema, sidecar simulado y fuentes cargadas. */
+async function abrir(page: Page, tema: "dark" | "light", pantalla: (typeof PANTALLAS)[number]): Promise<void> {
+  await page.clock.install({ time: AHORA });
+  await page.addInitScript((v) => localStorage.setItem("seo-studio.tema", v), tema);
+  const previa = pantalla.preparar ? await pantalla.preparar(page) : undefined;
+  await simularRutas(page, {
+    ...previa?.rutas,
+    "/settings": AJUSTES,
+    "/youtube/status": ESTADO_YT,
+    "/youtube/channel": CANAL,
+    "/kb/estado": KB_ESTADO,
+    "/kb/privada/fuentes": [],
+    "/conversations": [],
+    "/video/proyectos": PROYECTOS_VIDEO,
+    "/video/navegador": { version: "148.0.1", tamano: 125829120, estado: "ausente", descargado: 0, error: null },
+  });
+  await previa?.servirPreview();
+  await page.goto(previa?.ruta ?? pantalla.ruta);
+  await pantalla.listo(page);
+  await page.evaluate(() => document.fonts.ready);
+}
+
 for (const tema of ["dark", "light"] as const) {
   for (const t of TAMANOS) {
     test.describe(`Capturas ${tema} ${t.ancho}x${t.alto}`, () => {
@@ -132,27 +154,22 @@ for (const tema of ["dark", "light"] as const) {
         // el catálogo ya muestra los dos temas a la vez: una sola captura por tamaño
         if (pantalla.nombre === "catalogo" && tema === "light") continue;
         test(pantalla.nombre, async ({ page }) => {
-          await page.clock.install({ time: AHORA });
-          await page.addInitScript((v) => localStorage.setItem("seo-studio.tema", v), tema);
-          const previa = pantalla.preparar ? await pantalla.preparar(page) : undefined;
-          await simularRutas(page, {
-            ...previa?.rutas,
-            "/settings": AJUSTES,
-            "/youtube/status": ESTADO_YT,
-            "/youtube/channel": CANAL,
-            "/kb/estado": KB_ESTADO,
-            "/kb/privada/fuentes": [],
-            "/conversations": [],
-            "/video/proyectos": PROYECTOS_VIDEO,
-            "/video/navegador": { version: "148.0.1", tamano: 125829120, estado: "ausente", descargado: 0, error: null },
-          });
-          await previa?.servirPreview();
-          await page.goto(previa?.ruta ?? pantalla.ruta);
-          await pantalla.listo(page);
-          await page.evaluate(() => document.fonts.ready);
-          await expect(page).toHaveScreenshot(`${pantalla.nombre}-${tema}-${t.ancho}x${t.alto}.png`, { fullPage: false, maxDiffPixelRatio: 0.002 });
+          await abrir(page, tema, pantalla);
+          await expect(page).toHaveScreenshot(`${pantalla.nombre}-${tema}-${t.ancho}x${t.alto}.png`, { fullPage: false });
         });
       }
     });
   }
 }
+
+/** Vigila la propia red de seguridad (SEO-139): a la barra lateral le faltaba «Vídeo» en varias
+ *  referencias y los E2E pasaban. Si alguien vuelve a aflojar la tolerancia, esto falla. */
+test.describe("Sensibilidad de las capturas", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("quitar el texto «Vídeo» de la barra lateral hace fallar la captura", async ({ page }) => {
+    await abrir(page, "dark", PANTALLAS[0]!);
+    await page.getByTestId("nav-video").evaluate((el) => el.childNodes.forEach((n) => n.nodeType === Node.TEXT_NODE && (n.textContent = "")));
+    await expect(page).not.toHaveScreenshot("chat-dark-1200x800.png", { timeout: 3_000 });
+  });
+});
