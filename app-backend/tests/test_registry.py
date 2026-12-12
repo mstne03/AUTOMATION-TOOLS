@@ -38,6 +38,19 @@ def test_strict_update_video_treats_empty_as_unchanged():
     assert "video_id" not in spec.omit_if_empty  # obligatorio: "" no se descarta
 
 
+def test_update_video_clear_fields_is_a_closed_list_without_union():
+    spec = registry.by_name(registry.build())["youtube_update_video"]
+    prop = spec.input_schema["properties"]["clear_fields"]
+    assert prop["type"] == "array" and "anyOf" not in prop
+    assert prop["items"]["enum"] == ["description", "tags"]
+    assert "clear_fields" in spec.omit_if_empty
+    # "" y [] se descartan antes de validar: no chocan con clear_fields
+    args = spec.clean_args({"video_id": "v", "description": "", "tags": [], "clear_fields": ["description", "tags"]})
+    assert args == {"video_id": "v", "clear_fields": ["description", "tags"]}
+    assert spec.check(args) is None
+    assert "description" in spec.check({**args, "description": "x"})
+
+
 def test_strict_schema_makes_optionals_required():
     schema = {
         "title": "xArguments",

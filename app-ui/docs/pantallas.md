@@ -96,7 +96,9 @@ Mensajes:
       apruebes" / "No se puede deshacer", más `approval-quota` "N unidades de cuota (<bucket>)"
       si hay cuota) y chip de riesgo `approval-risk` con el texto "Escritura" o "Destructiva".
     - Tabla `approval-args` con una fila por argumento, con etiquetas en español (Fichero,
-      Título, Descripción, Etiquetas, Visibilidad, Programada, ID del vídeo): las etiquetas
+      Título, Descripción, Etiquetas, Visibilidad, Programada, ID del vídeo, Se vaciará):
+      `clear_fields` se pinta destacado (`approval-vaciar`) con los campos en español y
+      "(se borra el contenido actual)"; las etiquetas
       se pintan como chips, la visibilidad traducida, la descripción larga se corta y se
       despliega ("Ver completa" / "Ocultar"), `file_path` en monoespaciada con la nota
       "(la ruta real se resuelve al ejecutar)".

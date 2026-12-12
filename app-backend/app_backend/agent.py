@@ -196,6 +196,8 @@ class Agent:
     def _wrap(self, spec: ToolSpec, events: asyncio.Queue) -> BetaAsyncFunctionTool:
         async def run(**kwargs: Any) -> str:
             args = spec.clean_args(kwargs)
+            if spec.check and (error := spec.check(args)):
+                return json.dumps({"error": error}, ensure_ascii=False)
             if spec.risk != "read":
                 ap = self.approvals.create(spec.name, args, spec.risk, spec.quota)
                 events.put_nowait({"type": "approval_required", "approval": ap.to_dict()})
