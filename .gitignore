@@ -9,6 +9,8 @@ __pycache__/
 secrets/
 token*.json
 client_secret*.json
+# Fuente de los tokens de diseño, no es un secreto (lo atrapa la regla de arriba).
+!app-ui/tokens/tokens.json
 
 # Claude Code: worktrees, ajustes personales y notas de sesión
 .claude/worktrees/
