@@ -23,6 +23,8 @@ sidecar con valores centinela y, con motor, se lee el entorno real de sus proces
 puede llegar al motor congelado. `/docs`, `/redoc` y `/openapi.json` dan 404 en la API y en los puertos de la preview.
 La preview responde en su puerto con su CSP, el runtime del bundle tiene el SHA-256 fijado y el sidecar lo da por
 bueno (POST …/preview no falla por puerto ni por runtime).
+Antes de arrancar el binario se exige que esos puertos estén libres (SEO-127): con otro SEO Studio abierto, la
+preview del otro respondería por la del sidecar. Si el smoke falla, vuelca el stderr del sidecar.
 
 Navegador del render (SEO-108): el bundle NO lleva Chrome (I12). Siempre se comprueba
 GET /video/navegador (401 sin token, versión fijada). Con motor hace falta uno de los dos:
@@ -67,7 +69,7 @@ CFT_VERSION = "156.0.8078.73"  # la de config.NAVEGADOR_VERSION
 CFT_FICHEROS = 288
 APP_BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP_BACKEND))  # `config` del backend (puertos y hash de la preview): la verdad del repo
-from app_backend import config
+from app_backend import config, preview
 
 # Solo para desarrollo y E2E: el sidecar congelado no las reenvía al motor (T21). Centinelas válidos para el motor.
 VARIABLES_DE_PRUEBA = {
@@ -742,9 +744,20 @@ def main() -> int:
     return codigo
 
 
+def comprobar_puertos_libres() -> None:
+    """Vincula los puertos de la preview como lo hará el sidecar (con sus mismos reintentos) y los suelta."""
+    reserva = preview.reservar_puertos()
+    reserva.cerrar()
+    assert not reserva.ajenos, (
+        f"Puertos de la preview ocupados: {list(reserva.ajenos)}. "
+        "Cierra SEO Studio u otro programa que use esos puertos y repite el smoke."
+    )
+
+
 def arrancar_y_comprobar(
     exe: Path, motor: Path | None, cft_zip: str | None, cft_descargar: bool, dist_alterado: str | None = None
 ) -> int:
+    comprobar_puertos_libres()
     if motor is not None and dist_alterado is None:
         comprobar_parche_bundle(motor)
     estado = tempfile.mkdtemp(prefix="app-backend-smoke-")
@@ -766,10 +779,11 @@ def arrancar_y_comprobar(
     }
     env.pop("HF_HUB_OFFLINE", None)  # el hijo no debe heredarla ni fijarla el mismo
     proc = subprocess.Popen([str(exe)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=exe.parent)
+    correcto = False
     try:
         t0 = time.time()
         linea = proc.stdout.readline().decode().strip()
-        assert linea, f"El binario termino sin anunciar el puerto (codigo {proc.poll()}):\n{proc.stderr.read().decode()}"
+        assert linea, f"El binario termino sin anunciar el puerto (codigo {proc.poll()})"
         info = json.loads(linea)
         assert info["token"] == TOKEN, "El token anunciado no es el de APP_BACKEND_TOKEN"
         base = f"http://127.0.0.1:{info['port']}"
@@ -811,12 +825,13 @@ def arrancar_y_comprobar(
             comprobar_motor_sin_pruebas(proc.pid)
         if motor is None:
             comprobar_preview(base, None)
+        correcto = True
         return 0
     finally:
         proc.kill()
         proc.wait(timeout=30)
         err = proc.stderr.read().decode(errors="replace")
-        if "Traceback" in err or "No se pudo precargar" in err:
+        if not correcto or "Traceback" in err or "No se pudo precargar" in err:
             print("---- stderr del sidecar ----\n" + err, file=sys.stderr)
             if "No se pudo precargar" in err:
                 print("ERROR: el modelo de embeddings no cargo offline.", file=sys.stderr)
