@@ -66,6 +66,35 @@ test.describe("Base de conocimiento", () => {
     await expect(page.getByTestId("kb-fuentes-lista")).toContainText(`${esperado.length} ${esperado.length === 1 ? "fuente" : "fuentes"}`);
   });
 
+  test("fuentes: el botón abre, cierra sin volver a pedir los datos y reabre", async ({ page }) => {
+    const esperado = await api<Tarjeta[]>("/kb/fuentes?formato=json");
+    let peticiones = 0;
+    page.on("request", (r) => {
+      if (r.method() === "GET" && r.url().includes("/kb/fuentes?")) peticiones++;
+    });
+    await page.goto("/#/kb");
+    const boton = page.getByTestId("kb-fuentes");
+    const lista = page.getByTestId("kb-fuentes-lista");
+
+    await expect(boton).toHaveText("Ver fuentes");
+    await expect(boton).toHaveAttribute("aria-expanded", "false");
+    await boton.click();
+    await expect(page.getByTestId("kb-fuente")).toHaveCount(esperado.length, { timeout: 30_000 });
+    await expect(boton).toHaveText("Ocultar fuentes");
+    await expect(boton).toHaveAttribute("aria-expanded", "true");
+    expect(peticiones).toBe(1);
+
+    await boton.click();
+    await expect(lista).toHaveCount(0);
+    await expect(boton).toHaveText("Ver fuentes");
+    await expect(boton).toHaveAttribute("aria-expanded", "false");
+    expect(peticiones).toBe(1);
+
+    await boton.click();
+    await expect(page.getByTestId("kb-fuente")).toHaveCount(esperado.length, { timeout: 30_000 });
+    await expect(boton).toHaveText("Ocultar fuentes");
+  });
+
   test("buscar actualización: avisa del resultado con un toast", async ({ page }) => {
     await simularRutas(page, { "/kb/update": { accion: "sin_cambios", version: "2026-10-23" } });
     await page.goto("/#/kb");

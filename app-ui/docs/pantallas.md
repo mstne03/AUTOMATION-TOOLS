@@ -467,8 +467,9 @@ el texto que lee el agente). Cada elemento lleva `origen` ("publica" | "privada"
   abre con `abrir_url` si es https), chips de plataforma y origen, fecha, fragmento recortado
   alrededor de lo más parecido a la consulta (sin la cabecera interna de los chunks) y dominio. Sin
   resultados, estado vacío.
-- Fuentes: botón `kb-fuentes` ("Ver fuentes") que carga `GET /kb/fuentes?formato=json` en
-  `kb-fuentes-lista` ("N fuentes" y una `kb-fuente` por documento, con los mismos chips).
+- Fuentes: botón `kb-fuentes` que alterna la lista (`aria-expanded`). "Ver fuentes" carga
+  `GET /kb/fuentes?formato=json` en `kb-fuentes-lista` ("N fuentes" y una `kb-fuente` por documento,
+  con los mismos chips); "Ocultar fuentes" la cierra sin pedir nada. Cada apertura vuelve a cargar.
 - Mi base privada (`kb-privada`): lista `kb-privada-lista` de `GET /kb/privada/fuentes` (una
   `kb-privada-item` por documento, con botón `kb-privada-borrar` que pide confirmación y llama a
   `DELETE /kb/privada/fuentes`), alta por URL http(s) (`kb-privada-url`, `kb-privada-add`; valida
