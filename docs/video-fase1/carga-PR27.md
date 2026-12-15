@@ -99,6 +99,32 @@ Render (`/render`: Chrome for Testing no está instalado en este entorno, «Falt
 (requiere el catálogo real de ElevenLabs; el mock solo atiende `/v1/voices` con una voz). El límite de los 4 puertos de preview y `webgpu`. Pruebas largas (soak) y memoria del motor.
 Solo se probó un proceso de motor en un Windows 11 con 32 GB de RAM; el hardware de los pilotos puede ser inferior.
 
+### Seguimiento de la observación 2 (SEO-130, 2026-12-11): no se reproduce
+
+Una foto PNG de 540×960 se importa hoy en **~0,3 s** (objetivo: < 1 s), sin cambios de código. Mismo equipo, ffmpeg 8.1 del PATH, Node 24,
+con otras sesiones de trabajo en marcha.
+
+| Medida | Resultado |
+|---|---|
+| Motor solo (`importarRecurso`, 6 seguidas) | 276–372 ms |
+| Sidecar real, `POST …/recursos` (6 seguidas) | 311–329 ms (un valor aislado de 755 ms) |
+| `orquestador.mjs --solo=recursos` (12 importaciones, 3 VUs) | p50 881 ms, p95 898 ms (antes 7,3 s y 7,4 s); 12 en 3,5 s |
+| Motor de la versión medida en la PR #27 (`281c510`), 6 seguidas | 266–312 ms |
+
+Reparto de una importación en el motor (~300 ms):
+
+| Fase | Tiempo |
+|---|---|
+| ffmpeg (normalizar), del lanzamiento al cierre | ~120 ms |
+| ffprobe (verificar la salida) | ~115 ms |
+| Comprobación de enlaces (`readdirSync` 58×, `lstatSync` 70×) | ~45 ms |
+| `fsync`, renombrados y lecturas | < 10 ms |
+| Barrido de procesos (PowerShell) | 0: solo corre al arrancar, a petición o tras un fallo |
+
+Arrancar `ffmpeg -version` o `ffprobe -version` cuesta ~60 ms. El motor de `281c510` tarda lo mismo, así que los ~2,5 s de entonces no se
+debían al código del motor; la causa del entorno (antivirus, carga del equipo…) **no se ha podido identificar**. Si reaparece, conviene medir
+primero `ffmpeg -version`.
+
 ## Recomendaciones
 
 1. Cachear `GET /video/capacidades` por sesión (observación 1).
