@@ -21,6 +21,14 @@ export function useCanal(perfil: string | undefined) {
   return useQuery({ queryKey: ["youtube", "canal", perfil], queryFn: () => client.youtubeChannel(), enabled: !!perfil, staleTime: 5 * 60_000 });
 }
 
+/** «Actualizar»: se salta la caché del sidecar y deja el resultado (o el error) en la query de
+ *  useCanal. La carga normal sigue sin refresh. */
+export function useActualizarCanal(perfil: string | undefined) {
+  const client = useClient();
+  const qc = useQueryClient();
+  return () => qc.prefetchQuery({ queryKey: ["youtube", "canal", perfil], queryFn: () => client.youtubeChannel(true), staleTime: 0 });
+}
+
 /** Riesgo y cuota de cada tool, por nombre (casi nunca cambia: se pide una vez por sesión). */
 export function useYoutubeTools() {
   const client = useClient();
