@@ -181,3 +181,10 @@
   color: var(--color-risk-destructive-text);
   font-size: var(--text-13);
 }
+
+.vaciar {
+  color: var(--color-risk-destructive-fg);
+  background: var(--color-risk-destructive-bg);
+  border-radius: 4px;
+  padding: 0 0.35em;
+}

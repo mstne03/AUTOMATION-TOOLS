@@ -75,7 +75,7 @@ async def api(tmp_path, fake_anthropic, monkeypatch):
     )
     async with app.router.lifespan_context(app):
         transporte = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transporte, base_url="http://test", headers=AUTH) as c:
+        async with httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1", headers=AUTH) as c:
             c.app = app
             c.raiz = raiz
             c.runtime = runtime
@@ -499,7 +499,7 @@ async def test_post_preview_devuelve_url_con_clave(api, previa):
 
 
 async def test_post_preview_exige_bearer_y_forma_de_id(api):
-    sin = httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url="http://test")
+    sin = httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url="http://127.0.0.1")
     async with sin:
         assert (await sin.post("/video/proyectos/video001/preview", json={})).status_code == 401
         assert (await sin.delete("/video/proyectos/video001/preview")).status_code == 401
