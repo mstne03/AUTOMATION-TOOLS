@@ -290,7 +290,7 @@ async def test_ruta_capacidades_503_si_el_modulo_no_esta_instalado(tmp_path, fak
         conversaciones_dir=tmp_path / "conversaciones",
     )
     transporte = httpx.ASGITransport(app=app)
-    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://test") as c:
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1") as c:
         r = await c.get("/video/capacidades", headers=AUTH)
     assert r.status_code == 503
     assert r.json()["detail"] == {"mensaje": MENSAJE_NO_INSTALADO, "codigo": "no_disponible"}
@@ -308,7 +308,7 @@ async def test_cambiar_o_borrar_la_clave_reinicia_el_motor(tmp_path, fake_anthro
         conversaciones_dir=tmp_path / "conversaciones",
     )
     transporte = httpx.ASGITransport(app=app)
-    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://test") as c:
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1") as c:
         from app_backend.main import yt_auth
 
         await app.state.motor.cerrar()
@@ -414,7 +414,7 @@ async def test_cambiar_la_clave_para_motor_y_no_el_render(tmp_path, fake_anthrop
     monkeypatch.delenv("APP_BACKEND_VIDEO_CMD", raising=False)
     app = _app_con_motores(tmp_path, fake_anthropic)
     transporte = httpx.ASGITransport(app=app)
-    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://test") as c:
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1") as c:
         from app_backend.main import yt_auth
 
         app.state.motor = _motor_falso(yt_auth.store)
@@ -507,7 +507,7 @@ async def client_con_motor_roto(tmp_path, fake_anthropic, monkeypatch):
         conversaciones_dir=tmp_path / "conversaciones",
     )
     transporte = httpx.ASGITransport(app=app)
-    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://test") as c:
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1") as c:
         yield c
 
 
@@ -576,7 +576,7 @@ async def test_ruta_capacidades_da_tiempo_a_la_prueba_de_gpu(tmp_path, fake_anth
     transporte = httpx.ASGITransport(app=app)
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=transporte, base_url="http://test") as c,
+        httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1") as c,
     ):
         await app.state.motor.cerrar()
         app.state.motor = MotorQueAnota()
