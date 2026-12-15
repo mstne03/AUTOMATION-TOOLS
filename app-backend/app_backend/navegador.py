@@ -72,6 +72,7 @@ MENSAJE_PLAZO = (
     "La descarga del navegador ha tardado más de 30 minutos: se ha cancelado y no se ha instalado nada. "
     "Vuelve a intentarlo."
 )
+MENSAJE_CANCELADA = "La descarga del navegador se ha cancelado al cerrar SEO Studio: no se ha instalado nada."
 MENSAJE_OCUPADO = "Otra instancia de SEO Studio está instalando el navegador: espera a que termine."
 
 BLOQUE = 1 << 20
@@ -150,6 +151,11 @@ def _borrar(ruta: Path) -> None:
         return
     if stat.S_ISDIR(st.st_mode):
         with os.scandir(ruta) as it:
+            # L4 (SEO-125): si entre el lstat y el scandir alguien cambió la carpeta por un enlace,
+            # el scandir lo habría seguido; se comprueba que sigue siendo el mismo objeto.
+            ahora = os.lstat(ruta)
+            if (ahora.st_ino, ahora.st_dev) != (st.st_ino, st.st_dev) or es_enlace(ruta):
+                raise NavegadorError(MENSAJE_ENLACE.format(ruta=_corto(str(ruta))))
             hijos = [Path(e.path) for e in it]
         for h in hijos:
             _borrar(h)
@@ -537,8 +543,10 @@ class Descargador:
     es bloqueante (para `asyncio.to_thread`). Sin reintentos automáticos: los decide el usuario.
     """
 
-    def __init__(self, transporte: httpx.BaseTransport | None = None) -> None:
+    def __init__(self, transporte: httpx.BaseTransport | None = None, cancelar: threading.Event | None = None) -> None:
         self._transporte = transporte
+        # L3 (SEO-125): el lifespan la activa al cerrar; el hilo para en el siguiente trozo o fase.
+        self._cancelar = cancelar or threading.Event()
         self._lock = threading.Lock()
         self._fase = "listo" if instalado() else "ausente"
         self._descargado = 0
@@ -561,11 +569,17 @@ class Descargador:
             self._fase, self._descargado, self._error = "descargando", 0, None
             return True
 
+    def _comprobar_cancelacion(self) -> None:
+        if self._cancelar.is_set():
+            raise NavegadorError(MENSAJE_CANCELADA)
+
     def _avance(self, n: int) -> None:
+        self._comprobar_cancelacion()  # desde `descargar`: su except borra el zip a medias
         with self._lock:
             self._descargado = n
 
     def _cambiar_fase(self, fase: str) -> None:
+        self._comprobar_cancelacion()
         with self._lock:
             self._fase = fase
 

@@ -140,3 +140,37 @@ class TestPlaylistDefensivo:
         r = youtube_create_playlist(title="Mi lista")
         assert r["id"] == "pl1"
         assert r["privacy"] == "private"  # cae al valor pedido
+
+
+class TestUpdateVideoClearFields:
+    @patch("youtube_mcp.tools.publishing.auth")
+    @patch("youtube_mcp.tools.publishing.quota")
+    def test_vacia_descripcion_y_etiquetas(self, mock_quota, mock_auth):
+        import copy
+
+        from youtube_mcp.tools.publishing import youtube_update_video
+
+        mock_yt = _mock_youtube({"id": "vid123"})
+        actual = copy.deepcopy(ACTUAL)  # otros tests mutan ACTUAL
+        titulo = actual["items"][0]["snippet"]["title"]
+        mock_yt.videos().list().execute.return_value = actual
+        mock_auth.build_youtube_service.return_value = mock_yt
+
+        r = youtube_update_video(video_id="vid123", clear_fields=["description", "tags"])
+
+        snippet = mock_yt.videos().update.call_args.kwargs["body"]["snippet"]
+        assert snippet["description"] == "" and snippet["tags"] == []
+        assert snippet["title"] == titulo
+        assert r["updated_fields"] == ["description", "tags"]
+
+    @patch("youtube_mcp.tools.publishing.auth")
+    @patch("youtube_mcp.tools.publishing.quota")
+    def test_valor_y_vaciado_a_la_vez_es_error(self, mock_quota, mock_auth):
+        from youtube_mcp.tools.publishing import youtube_update_video
+
+        for kwargs in ({"description": "nueva", "clear_fields": ["description"]},
+                       {"tags": ["x"], "clear_fields": ["tags"]},
+                       {"clear_fields": ["title"]}):
+            assert "error" in youtube_update_video(video_id="vid123", **kwargs)
+        mock_auth.build_youtube_service.assert_not_called()
+        mock_quota.consume.assert_not_called()
