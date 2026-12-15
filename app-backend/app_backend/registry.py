@@ -16,8 +16,8 @@ descripcion, esquema y funcion. Aqui solo se anade lo que el agente necesita:
 
   Por que no todo con anyOf: la API limita a 16 los parametros con union (anyOf o
   `type: [...]`) sumando TODAS las tools estrictas, y con anyOf en cada opcional las
-  estrictas sumaban 18 (400 en cualquier turno; HANDOFF-fase5.md, E2). Contrapartida:
-  youtube_update_video no puede vaciar la descripcion o las etiquetas desde el agente.
+  estrictas sumaban 18 (400 en cualquier turno; HANDOFF-fase5.md, E2). Como "" ya no
+  puede significar "vaciar", youtube_update_video lo pide con `clear_fields` (SEO-53).
 """
 
 import copy
@@ -27,6 +27,7 @@ from typing import Any
 
 from mcp_server.server import mcp as kb_mcp
 from youtube_mcp.server import mcp as yt_mcp
+from youtube_mcp.tools.publishing import conflicto_vaciado
 from youtube_mcp.utils.quota import QUOTA_COSTS
 
 # Solo lo listado aqui se ejecuta sin aprobacion. Una tool nueva sin clasificar cae en
@@ -91,6 +92,9 @@ MAX_STRICT_UNIONS = 16
 
 _EMPTY_DESC = 'Empty string or empty list = not provided (default value, or unchanged on updates).'
 
+# tool -> validación de argumentos previa a la aprobación (no se propone algo que fallará).
+CHECKS: dict[str, Callable[[dict], str | None]] = {"youtube_update_video": conflicto_vaciado}
+
 # tool -> operación(es) de la tabla de cuota (QUOTA_COSTS); una tupla suma sus costes.
 # Sin entrada: coste desconocido/cero.
 QUOTA_OP: dict[str, str | tuple[str, ...]] = {
@@ -121,6 +125,7 @@ class ToolSpec:
     job_kind: str | None
     strict: bool = False
     omit_if_empty: frozenset[str] = frozenset()  # campos donde "" o [] = no indicado
+    check: Callable[[dict], str | None] | None = None  # error antes de pedir aprobación
 
     def clean_args(self, args: dict) -> dict:
         """Descarta los null y los vacios de `omit_if_empty` (= usar el valor por defecto).
@@ -238,6 +243,7 @@ def build() -> list[ToolSpec]:
                     job_kind=JOB_KINDS.get(tool.name),
                     strict=strict,
                     omit_if_empty=omit_if_empty(tool.parameters) if strict else frozenset(),
+                    check=CHECKS.get(tool.name),
                 )
             )
     return specs
