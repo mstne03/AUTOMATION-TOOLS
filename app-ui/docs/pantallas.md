@@ -262,9 +262,11 @@ al abrir la app sin configurar o desde Ajustes › Avanzado › "Asistente de co
    se valida con Anthropic (`POST /settings/validate-key`, que hace un `GET /v1/models` sin coste):
    una clave que Anthropic no reconoce muestra `clave-error` y no se guarda. Hecho si
    `has_anthropic_key`.
-2. `paso-google`: checklist informativa (`google-paso-a|b|c`: crear proyecto y activar YouTube Data
-   API v3, crear credenciales de "Aplicación de escritorio", publicar la app OAuth; en "Prueba" los
-   refresh tokens caducan a los 7 días) que **no bloquea** "Importar". Zona `google-soltar` para
+2. `paso-google`: guía numerada `google-guia`, sin casillas (la app no puede detectar esos pasos),
+   con un enlace en cada uno: crear el proyecto, activar YouTube Data API v3, registrar la app en
+   Google Auth Platform (público externo), crear credenciales de "Aplicación de escritorio" y
+   publicar la app OAuth (en "Prueba" los refresh tokens caducan a los 7 días). **No bloquea**
+   "Importar". Zona `google-soltar` para
    soltar el `client_secret.json`. **Elegir o soltar el fichero lo importa en el acto**: no existe
    un estado "elegido pero sin importar" (SEO-106). Un solo selector: en la app, `google-elegir`
    ("Elegir fichero…", diálogo nativo con el comando Rust `elegir_client_secret`, que manda la ruta
