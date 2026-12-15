@@ -25,6 +25,7 @@ import contextvars
 import json
 import logging
 import os
+import signal
 import sys
 import threading
 import time
@@ -167,6 +168,8 @@ class _Sesion:
         self.proceso = None
         self.tarea: asyncio.Task | None = None
         self.clave: str | None = None
+        # I7 (SEO-118): foto del árbol del motor justo antes de cerrarlo, para rematar en POSIX lo que el SDK no alcanza.
+        self.arbol: list[tuple[int, str]] = []
 
     def viva(self) -> bool:
         if self.tarea is None or self.tarea.done() or self.parar.is_set():
@@ -368,6 +371,8 @@ class MotorVideo:
         """Dueña del proceso: entra y sale de stdio_client y ClientSession en esta misma tarea."""
         try:
             async with AsyncExitStack() as pila:
+                # Salida en orden inverso: esto corre lo ÚLTIMO, cuando el SDK ya mató el grupo del motor (I7).
+                pila.callback(_rematar_arbol, s)
                 leer_fd, escribir_fd = os.pipe()
                 threading.Thread(
                     target=_lector_stderr,
@@ -390,6 +395,8 @@ class MotorVideo:
                     errlog.close()
                 s.proceso = caja[0] if caja else None
                 sesion = await pila.enter_async_context(ClientSession(lectura, escritura))
+                # Y esto lo PRIMERO al salir, con el motor aún vivo: después sus nietos ya no cuelgan de él.
+                pila.callback(_fotografiar_arbol, s)
                 with anyio.fail_after(TIMEOUT_ARRANQUE):
                     await sesion.initialize()
                 log.info("Motor de vídeo arrancado (pid %s).", s.proceso.pid if s.proceso else "?")
@@ -466,6 +473,62 @@ def _descendientes(raiz: int) -> list[int]:
             salida.append(h)
             pila.append(h)
     return salida
+
+
+# ----------------------------------------------------- árbol en POSIX (I7, SEO-118)
+# En POSIX el SDK cierra el motor con killpg sobre SU grupo de procesos. Puppeteer lanza Chrome con `detached: true`
+# (otro grupo, otra sesión): sobreviviría al cierre como huérfano de init, con la GPU y la memoria cogidas. En Windows
+# no pasa: el Job Object del SDK se lleva el árbol entero. Antes de cerrar se fotografían los descendientes del motor
+# con su hora de arranque, y al final se mata con SIGKILL solo lo que siga vivo y sea el MISMO proceso (un PID
+# reutilizado tiene otra hora de arranque y no se toca). Si el motor muere solo, sus nietos ya no cuelgan de él: ese
+# caso lo cubre el barrido por imagen que hace el motor al arrancar (R0-6).
+
+
+def _identidad(pid: int) -> str | None:
+    """Hora de arranque de `pid` (distingue un PID reutilizado), o None si no existe o no se puede leer."""
+    try:
+        import psutil
+
+        return repr(psutil.Process(pid).create_time())
+    except ImportError:
+        pass
+    except Exception:  # noqa: BLE001 - el proceso pudo morir entre medias
+        return None
+    if sys.platform == "win32":
+        return None
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
+        return stat.rpartition(")")[2].split()[19]  # campo 22, starttime
+    except (OSError, IndexError):
+        return None
+
+
+def _fotografiar_arbol(s: _Sesion) -> None:
+    if sys.platform == "win32" or s.proceso is None:
+        return
+    arbol = []
+    for pid in _descendientes(s.proceso.pid):
+        ident = _identidad(pid)
+        if ident is not None:
+            arbol.append((pid, ident))
+    s.arbol = arbol
+
+
+def _rematar_arbol(s: _Sesion) -> list[int]:
+    """SIGKILL a los descendientes fotografiados que siguen vivos y son el mismo proceso. Devuelve los PID rematados."""
+    rematados = []
+    arbol, s.arbol = s.arbol, []
+    for pid, ident in arbol:
+        if _identidad(pid) != ident:
+            continue
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            continue
+        rematados.append(pid)
+    if rematados:
+        log.warning("El motor de vídeo dejó %d procesos fuera de su grupo; rematados.", len(rematados))
+    return rematados
 
 
 def _describir(e: BaseException) -> str:

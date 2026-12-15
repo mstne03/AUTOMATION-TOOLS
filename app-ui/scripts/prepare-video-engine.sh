@@ -25,6 +25,14 @@ NODE_VERSION=22.23.4
 NODE_ZIP=node-v$NODE_VERSION-win-x64.zip
 NODE_URL=https://nodejs.org/dist/v$NODE_VERSION/$NODE_ZIP
 NODE_SHA256=cbc74b5e0982c9dbb41525fd8fb5dcd32fbee237863f7829072f4639a1ce5f20
+# I9 (SEO-118): además del SHA-256 fijado, SHASUMS256.txt tiene que venir firmado por quien publicó la
+# versión, y su línea del zip tiene que ser ese mismo SHA-256. Así un cambio del hash en este script sin
+# la firma del releaser no pasa. Ancla de confianza: la clave pública de scripts/claves/, tomada de
+# github.com/nodejs/release-keys (keys/<huella>.asc), y la huella, listada en «Release keys» del README
+# de nodejs/node. Firmante de v22.23.4: Antoine du Hamel. Al subir de versión, comprobar quién firma
+# (gpg --list-packets SHASUMS256.txt.sig) y traer su clave por esa misma vía.
+NODE_GPG_HUELLA=5BE8A3F6C8A5C01D106C0AD820B1A390B168D356
+NODE_GPG_CLAVE=scripts/claves/node-$NODE_GPG_HUELLA.asc
 
 # ffmpeg LGPL propio (W1.5, video-mcp-server/ffmpeg-build), reproducible: el SHA-256 es el control,
 # venga de donde venga el fichero. FFMPEG_LGPL_DIR = carpeta con ffmpeg.exe, ffprobe.exe, LICENSES/ y
@@ -39,6 +47,9 @@ FFMPEG_SHA256=46771c06d373197a44144bb6a58b3cb989a5152a99bbd6af0ad07d06adbc748d
 FFPROBE_SHA256=e367eb8d3e9a12c4a55043de48092007f06ddf5fb4f773c2aa855784c30930e4
 
 HYPERFRAMES_VERSION=0.8.206
+# I12 (SEO-118): el paquete de npm de puppeteer-core no trae su LICENSE; el texto viene del repositorio en
+# la etiqueta puppeteer-core-v<versión>. Si la versión del bundle cambia, el script aborta.
+PUPPETEER_CORE_VERSION=25.16.0
 
 MOTOR=../video-mcp-server
 DEST=src-tauri/binaries/video-engine
@@ -64,8 +75,8 @@ comprobar_sha() {
   [ "$real" = "$2" ] || falla "SHA-256 de $1 no coincide: $real (esperado $2). Borra el fichero si es una descarga corrupta."
 }
 
-# descargar PIEZA URL FICHERO SHA256 -> imprime la ruta del fichero verificado.
-descargar() {
+# bajar PIEZA URL FICHERO -> imprime la ruta en la caché, sin verificar (lo hace quien llama).
+bajar() {
   local carpeta="$DESCARGAS/$1" f="$DESCARGAS/$1/$3"
   mkdir -p "$carpeta"
   if [ ! -f "$f" ]; then
@@ -73,8 +84,46 @@ descargar() {
     curl -fL --proto '=https' --tlsv1.2 --retry 3 -o "$f.part" "$2"
     mv "$f.part" "$f"
   fi
+  echo "$f"
+}
+
+# descargar PIEZA URL FICHERO SHA256 -> imprime la ruta del fichero verificado.
+descargar() {
+  local f
+  f=$(bajar "$1" "$2" "$3")
   comprobar_sha "$f" "$4"
   echo "$f"
+}
+
+# verificar_sumas_node SUMAS FIRMA CLAVE HUELLA FICHERO SHA256 (I9): mismo patrón que verificar_firma de
+# video-mcp-server/ffmpeg-build/descargar-fuentes.sh. La clave tiene exactamente una primaria, la de la
+# huella; gpg acepta la firma; ni mala, ni caducada, ni revocada; VALIDSIG de esa primaria con
+# SHA-256/384/512; y SUMAS lista FICHERO una sola vez, con SHA256.
+verificar_sumas_node() {
+  local gh estado="" claves primaria algoritmo lineas fallo=""
+  command -v gpg >/dev/null || falla "falta gpg (Git Bash lo trae) para verificar la firma de Node (I9)"
+  gh=$(mktemp -d)
+  if ! GNUPGHOME=$gh gpg --batch --quiet --no-autostart --import "$3" 2>/dev/null; then fallo="clave ilegible ($3)"
+  else
+    claves=$(GNUPGHOME=$gh gpg --batch --with-colons --list-keys 2>/dev/null | awk -F: '/^pub/ {p = 1; next} p && /^fpr/ {print $10; p = 0}')
+    if [ -z "$claves" ] || [ "$(wc -l <<<"$claves")" -ne 1 ]; then fallo="$3 debe tener exactamente una clave primaria"
+    elif [ "$claves" != "$4" ]; then fallo="$3 es $claves, no la huella fijada $4"
+    elif ! estado=$(GNUPGHOME=$gh gpg --batch --status-fd 1 --verify "$2" "$1" 2>/dev/null); then fallo="gpg rechaza la firma"
+    fi
+  fi
+  GNUPGHOME=$gh gpgconf --kill all 2>/dev/null || true
+  rm -rf "$gh"
+  [ -z "$fallo" ] || falla "SHASUMS256.txt de Node: $fallo (I9)"
+  # gpg sale con 0 aunque la clave esté caducada o revocada: esta línea es la que lo impide.
+  ! grep -qE '^\[GNUPG:\] (BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG) ' <<<"$estado" \
+    || falla "SHASUMS256.txt de Node: firma no válida, caducada o de clave revocada (I9)"
+  primaria=$(awk '$2 == "VALIDSIG" {print $NF}' <<<"$estado")
+  algoritmo=$(awk '$2 == "VALIDSIG" {print $10}' <<<"$estado")
+  [ "$primaria" = "$4" ] || falla "SHASUMS256.txt de Node: firmado por '$primaria', no por $4 (I9)"
+  [[ " 8 9 10 " == *" $algoritmo "* ]] || falla "SHASUMS256.txt de Node: resumen $algoritmo (se exige SHA-256/384/512) (I9)"
+  lineas=$(tr -d '\r' <"$1" | awk -v f="$5" '$2 == f')
+  [ -n "$lineas" ] && [ "$(wc -l <<<"$lineas")" -eq 1 ] || falla "SHASUMS256.txt de Node no lista $5 exactamente una vez (I9)"
+  [ "$(cut -d' ' -f1 <<<"$lineas")" = "$6" ] || falla "SHASUMS256.txt firmado dice otro SHA-256 para $5 que el fijado en el script (I9)"
 }
 
 # extraer ZIP -> imprime una carpeta nueva y vacía con su contenido.
@@ -136,6 +185,9 @@ rm -rf "$DEST/app/node_modules/three147/examples"
 [ -f "$DEST/app/node_modules/three147/build/three.min.js" ] || falla "falta three147/build/three.min.js en el bundle"
 
 echo "== Node $NODE_VERSION"
+sumas=$(bajar "node-$NODE_VERSION" "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" SHASUMS256.txt)
+firma=$(bajar "node-$NODE_VERSION" "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt.sig" SHASUMS256.txt.sig)
+verificar_sumas_node "$sumas" "$firma" "$NODE_GPG_CLAVE" "$NODE_GPG_HUELLA" "$NODE_ZIP" "$NODE_SHA256"
 zip=$(descargar "node-$NODE_VERSION" "$NODE_URL" "$NODE_ZIP" "$NODE_SHA256")
 x=$(extraer "$zip")
 cp "$x/node-v$NODE_VERSION-win-x64/node.exe" "$DEST/node/node.exe"
@@ -174,6 +226,14 @@ M="$DEST/app/node_modules"
   cat "$LICENCIAS/hyperframes-$HYPERFRAMES_VERSION-LICENSE.txt"
 } > "$DEST/LICENSES/hyperframes-LICENSE.txt"
 cp "$M/three/LICENSE" "$DEST/LICENSES/three-LICENSE.txt"
+[ "$(node -p "require('./$M/puppeteer-core/package.json').version")" = "$PUPPETEER_CORE_VERSION" ] \
+  || falla "el bundle no trae puppeteer-core $PUPPETEER_CORE_VERSION: actualiza scripts/licencias/ (I12)"
+{
+  echo "puppeteer-core $PUPPETEER_CORE_VERSION — Apache-2.0 — https://github.com/puppeteer/puppeteer"
+  echo "(El paquete de npm no incluye el fichero; texto tomado del repositorio en la etiqueta puppeteer-core-v$PUPPETEER_CORE_VERSION.)"
+  echo
+  cat "$LICENCIAS/puppeteer-core-$PUPPETEER_CORE_VERSION-LICENSE.txt"
+} > "$DEST/LICENSES/puppeteer-core-LICENSE.txt"
 cp "$M/three147/LICENSE" "$DEST/LICENSES/three-0.147-LICENSE.txt"
 for fuente in anton inter-tight jetbrains-mono; do
   cp "$M/@fontsource/$fuente/LICENSE" "$DEST/LICENSES/fuente-$fuente-OFL.txt"
@@ -200,6 +260,7 @@ cp "$MOTOR/plantilla/vendor/shaders.THIRD-PARTY-LICENSES.txt" "$DEST/LICENSES/sh
 
 echo "== Listo"
 [ ! -e "$DEST/browser" ] || falla "el bundle no debe llevar navegador (I12)"
+[ -s "$DEST/LICENSES/puppeteer-core-LICENSE.txt" ] || falla "falta LICENSES/puppeteer-core-LICENSE.txt (I12)"
 du -sh "$DEST"/*
 LISTO=1
 echo "Motor de vídeo listo en $DEST ($(du -sh "$DEST" | cut -f1))"

@@ -290,7 +290,7 @@ async def test_ruta_capacidades_503_si_el_modulo_no_esta_instalado(tmp_path, fak
         conversaciones_dir=tmp_path / "conversaciones",
     )
     transporte = httpx.ASGITransport(app=app)
-    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://test") as c:
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1") as c:
         r = await c.get("/video/capacidades", headers=AUTH)
     assert r.status_code == 503
     assert r.json()["detail"] == {"mensaje": MENSAJE_NO_INSTALADO, "codigo": "no_disponible"}
@@ -308,7 +308,7 @@ async def test_cambiar_o_borrar_la_clave_reinicia_el_motor(tmp_path, fake_anthro
         conversaciones_dir=tmp_path / "conversaciones",
     )
     transporte = httpx.ASGITransport(app=app)
-    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://test") as c:
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1") as c:
         from app_backend.main import yt_auth
 
         await app.state.motor.cerrar()
@@ -414,7 +414,7 @@ async def test_cambiar_la_clave_para_motor_y_no_el_render(tmp_path, fake_anthrop
     monkeypatch.delenv("APP_BACKEND_VIDEO_CMD", raising=False)
     app = _app_con_motores(tmp_path, fake_anthropic)
     transporte = httpx.ASGITransport(app=app)
-    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://test") as c:
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1") as c:
         from app_backend.main import yt_auth
 
         app.state.motor = _motor_falso(yt_auth.store)
@@ -465,6 +465,91 @@ async def test_cerrar_mata_el_proceso(motor):
     await motor.cerrar()  # dos veces no falla
 
 
+@pytest.mark.skipif(sys.platform == "win32" or not Path("/proc").is_dir(), reason="Linux (/proc): en Windows el Job Object del SDK ya se lleva el árbol")
+async def test_cerrar_remata_hijos_en_otro_grupo(motor):
+    """I7 (SEO-118): Chrome va en su propio grupo (Puppeteer `detached`) y el killpg del SDK no lo alcanza. Al cerrar,
+    el backend remata lo que fotografió del árbol: ni el hijo, ni su `sleep` nieto, ni el `sleep` directo quedan vivos."""
+    import os
+
+    pids = [int(p) for p in (await motor.llamar("lanzar_aparte")).texto.split()]
+    vigilados = list(pids)
+    try:
+        for _ in range(50):  # `sh` tarda un instante en lanzar su `sleep`
+            nietos = _hijos_proc(pids[0])
+            if nietos:
+                break
+            await asyncio.sleep(0.05)
+        vigilados += nietos
+        assert len(vigilados) == 3, "el test no prueba nada sin el nieto"
+        assert all(os.getpgid(p) != os.getpgid(motor.pid) for p in pids), "los hijos deben estar fuera del grupo del motor"
+        await motor.cerrar()
+        for _ in range(50):
+            if not any(_vivo_no_zombi(p) for p in vigilados):
+                break
+            await asyncio.sleep(0.05)
+        assert [p for p in vigilados if _vivo_no_zombi(p)] == []
+    finally:
+        for p in vigilados:
+            try:
+                os.kill(p, 9)
+            except OSError:
+                pass
+
+
+def _hijos_proc(pid: int) -> list[int]:
+    try:
+        return [int(h) for h in Path(f"/proc/{pid}/task/{pid}/children").read_text().split()]
+    except OSError:
+        return []
+
+
+def _vivo_no_zombi(pid: int) -> bool:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+def _sesion_con_arbol(arbol):
+    s = video._Sesion.__new__(video._Sesion)
+    s.arbol = list(arbol)
+    return s
+
+
+def test_rematar_solo_mata_el_mismo_proceso(monkeypatch):
+    """I7: un PID reutilizado (otra hora de arranque) o ya muerto no se toca; el mismo proceso, sí, con SIGKILL."""
+    monkeypatch.setattr(video.signal, "SIGKILL", 9, raising=False)
+    identidades = {10: "t10", 11: "otra", 13: "t13"}
+    monkeypatch.setattr(video, "_identidad", identidades.get)
+    matados = []
+
+    def kill(pid, sig):
+        if pid == 13:
+            raise ProcessLookupError
+        matados.append((pid, sig))
+
+    monkeypatch.setattr(video.os, "kill", kill)
+    s = _sesion_con_arbol([(10, "t10"), (11, "t11"), (12, "t12"), (13, "t13")])
+    assert video._rematar_arbol(s) == [10]
+    assert matados == [(10, 9)]
+    assert s.arbol == []  # una segunda salida no vuelve a matar
+    assert video._rematar_arbol(s) == []
+
+
+def test_fotografiar_arbol_toma_descendientes_con_identidad(monkeypatch):
+    monkeypatch.setattr(video.sys, "platform", "linux")
+    monkeypatch.setattr(video, "_descendientes", lambda raiz: [raiz + 1, raiz + 2])
+    monkeypatch.setattr(video, "_identidad", lambda pid: None if pid == 102 else f"t{pid}")
+    s = _sesion_con_arbol([])
+    s.proceso = type("P", (), {"pid": 100})()
+    video._fotografiar_arbol(s)
+    assert s.arbol == [(101, "t101")]  # el que murió entre medias no entra
+    monkeypatch.setattr(video.sys, "platform", "win32")
+    s.arbol = []
+    video._fotografiar_arbol(s)
+    assert s.arbol == []  # en Windows no hace falta: el Job Object cubre el árbol
+
+
 async def test_cerrar_sin_arrancar():
     m = _motor_falso(StoreFalso())
     await m.cerrar()
@@ -507,7 +592,7 @@ async def client_con_motor_roto(tmp_path, fake_anthropic, monkeypatch):
         conversaciones_dir=tmp_path / "conversaciones",
     )
     transporte = httpx.ASGITransport(app=app)
-    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://test") as c:
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1") as c:
         yield c
 
 
@@ -576,7 +661,7 @@ async def test_ruta_capacidades_da_tiempo_a_la_prueba_de_gpu(tmp_path, fake_anth
     transporte = httpx.ASGITransport(app=app)
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=transporte, base_url="http://test") as c,
+        httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1") as c,
     ):
         await app.state.motor.cerrar()
         app.state.motor = MotorQueAnota()

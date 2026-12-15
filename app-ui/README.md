@@ -7,7 +7,7 @@ por arranque.
 
 ## Requisitos
 
-- Node 22 + pnpm 9.
+- Node 24 + pnpm 9.
 - Rust (`winget install Rustlang.Rustup`) y Visual Studio Build Tools 2022 con la carga
   "Desarrollo de escritorio con C++" (`Microsoft.VisualStudio.Workload.VCTools`). WebView2 ya
   viene con Windows 11.

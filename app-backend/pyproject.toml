@@ -2,7 +2,7 @@
 name = "app-backend"
 version = "0.1.0"
 description = "Sidecar local (FastAPI) del producto: agente con tools de youtube-mcp-server y kb-seo"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.12.2,<3.13"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",

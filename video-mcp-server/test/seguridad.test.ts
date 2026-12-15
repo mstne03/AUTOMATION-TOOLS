@@ -131,8 +131,12 @@ function puedeCrearSymlink(): boolean {
   }
 }
 
+// SEO-118 (I6): en CI (Linux y el runner de Windows, que es administrador) estos tests no pueden saltarse; si allí no
+// se puede crear un enlace simbólico, fallan en vez de pasar en blanco. En local, sin modo desarrollador, se saltan.
+const conSymlink = it.skipIf(!puedeCrearSymlink() && !process.env.CI);
+
 describe("imágenes", () => {
-  it.skipIf(!puedeCrearSymlink())("un enlace simbólico fuera de la carpeta del vídeo se rechaza", () => {
+  conSymlink("un enlace simbólico fuera de la carpeta del vídeo se rechaza", () => {
     const dirVideo = path.join(RAIZ, "video001");
     const fuera = path.join(RAIZ, "fuera");
     fs.mkdirSync(dirVideo, { recursive: true });
@@ -183,6 +187,40 @@ describe("recursos del usuario abiertos una vez (I6)", () => {
     expect(mensaje).toContain("hl.jpg");
     expect(mensaje).not.toContain(dir);
     expect(() => comprobarRecurso(path.join(dir, "no-existe.jpg"))).toThrow(ErrorVideo);
+  });
+
+  // SEO-118 (I6): negativos de junction y de enlace simbólico en el propio nombre del recurso.
+  const junctionFuera = (dir: string, nombre: string) => {
+    const destino = nuevo(`fuera-jn-${Math.random().toString(36).slice(2)}`);
+    fs.writeFileSync(path.join(destino, "secreto.jpg"), "secreto");
+    const enlace = path.join(dir, nombre);
+    fs.symlinkSync(destino, enlace, "junction");
+    return enlace;
+  };
+
+  it("una junction con nombre de recurso se rechaza en comprobarRecurso, copiarRecurso e imagenesValidadas", () => {
+    const dir = nuevo("video930");
+    const enlace = junctionFuera(dir, "img1.jpg");
+    expect(() => comprobarRecurso(enlace)).toThrow(ErrorVideo);
+    expect(() => copiarRecurso(enlace, path.join(dir, "copia.jpg"))).toThrow(ErrorVideo);
+    expect(fs.existsSync(path.join(dir, "copia.jpg"))).toBe(false);
+    expect(() => imagenesValidadas(dir)).toThrow(ErrorVideo);
+  });
+
+  it("una junction dentro de la carpeta del vídeo no deja leer lo que hay detrás", () => {
+    const dir = nuevo("video931");
+    const enlace = junctionFuera(dir, "subcarpeta");
+    expect(() => comprobarRecurso(path.join(enlace, "secreto.jpg"))).not.toThrow(); // el nombre final es normal…
+    expect(() => comprobarRecurso(enlace)).toThrow(ErrorVideo); // …pero la carpeta enlazada se rechaza por sí misma
+  });
+
+  conSymlink("un enlace simbólico a un fichero ajeno se rechaza en comprobarRecurso y copiarRecurso, sin crear destino", () => {
+    const dir = nuevo("video932");
+    const enlace = path.join(dir, "img1.jpg");
+    fs.symlinkSync(fuera(), enlace);
+    expect(() => comprobarRecurso(enlace)).toThrow(/enlace simbólico/);
+    expect(() => copiarRecurso(enlace, path.join(dir, "copia.jpg"))).toThrow(ErrorVideo);
+    expect(fs.existsSync(path.join(dir, "copia.jpg"))).toBe(false);
   });
 
   it("copiarRecurso copia bytes idénticos de un fichero normal", () => {
@@ -243,11 +281,9 @@ describe("recursos del usuario abiertos una vez (I6)", () => {
     const real = nuevo("video027-real");
     fs.writeFileSync(path.join(real, "img1.jpg"), "x");
     const enlace = path.join(RAIZ, "video028");
-    try {
-      fs.symlinkSync(real, enlace, "junction");
-    } catch {
-      return; // sin permiso para crear enlaces: el entorno no puede probarlo
-    }
+    // Una junction no pide privilegio en Windows (en POSIX el tipo se ignora y es un enlace simbólico): sin `try`, el
+    // test no puede pasar en blanco (SEO-118).
+    fs.symlinkSync(real, enlace, "junction");
     expect(() => imagenesValidadas(enlace)).toThrow(/enlace|junction/);
   });
 

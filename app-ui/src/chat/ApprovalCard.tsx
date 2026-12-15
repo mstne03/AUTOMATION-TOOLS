@@ -25,6 +25,7 @@ const ETIQUETAS_ARG: Record<string, string> = {
   privacy_status: "Visibilidad",
   publish_at: "Programada",
   video_id: "ID del vídeo",
+  clear_fields: "Se vaciará",
 };
 const VISIBILIDAD: Record<string, string> = { private: "Privado", unlisted: "Oculto", public: "Público" };
 const LARGO_DESCRIPCION = 140;
@@ -44,6 +45,13 @@ function Descripcion({ texto }: { texto: string }) {
 
 function Valor({ clave, valor }: { clave: string; valor: unknown }): ReactNode {
   if (valor === null || valor === undefined || valor === "") return <span className={s.suave}>—</span>;
+  if (clave === "clear_fields" && Array.isArray(valor)) {
+    return (
+      <strong className={s.vaciar} data-testid="approval-vaciar">
+        {valor.map((c) => ETIQUETAS_ARG[String(c)] ?? String(c)).join(", ")} (se borra el contenido actual)
+      </strong>
+    );
+  }
   if (clave === "tags" && Array.isArray(valor)) {
     return (
       <span className={s.etiquetas}>

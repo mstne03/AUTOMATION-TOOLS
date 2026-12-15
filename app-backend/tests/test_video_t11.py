@@ -1300,7 +1300,7 @@ async def test_error_interno_de_video_tambien_lleva_detail_dict(api, monkeypatch
 
     monkeypatch.setattr(video_rest, "_llamar", rompe)
     transporte = httpx.ASGITransport(app=api.app, raise_app_exceptions=False)
-    async with httpx.AsyncClient(transport=transporte, base_url="http://test", headers=api.headers) as c:
+    async with httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1", headers=api.headers) as c:
         r = await c.get("/video/guiones")
     assert _detail_ok(r, 500)["codigo"] == "interno"
     assert r.headers["content-security-policy"] == video_rest.CSP

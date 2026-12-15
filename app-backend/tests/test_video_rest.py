@@ -47,7 +47,7 @@ async def api(tmp_path, fake_anthropic, monkeypatch):
     )
     async with app.router.lifespan_context(app):
         transporte = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transporte, base_url="http://test", headers=AUTH) as c:
+        async with httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1", headers=AUTH) as c:
             c.app = app
             c.raiz = raiz
             yield c
@@ -467,7 +467,7 @@ async def test_503_sin_rutas_con_espacios(tmp_path, fake_anthropic, monkeypatch)
     app = await _api_con_motor(tmp_path, fake_anthropic, monkeypatch, [exe, "index.js"])
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", headers=AUTH) as c,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1", headers=AUTH) as c,
     ):
             r = await c.get("/video/guiones/esquema")
             assert r.status_code == 503
@@ -506,7 +506,7 @@ async def test_500_sin_detalle_y_con_csp(tmp_path, fake_anthropic, monkeypatch):
     monkeypatch.setattr(video, "motor_de", roto)
     async with app.router.lifespan_context(app):
         transporte = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-        async with httpx.AsyncClient(transport=transporte, base_url="http://test", headers=AUTH) as c:
+        async with httpx.AsyncClient(transport=transporte, base_url="http://127.0.0.1", headers=AUTH) as c:
             r = await c.get("/video/guiones/esquema")
             assert r.status_code == 500
             assert r.headers["content-security-policy"] == CSP
@@ -610,7 +610,7 @@ async def test_modelo_no_llega_a_rutas(tmp_path, fake_anthropic, monkeypatch):
     )
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", headers=AUTH) as c,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1", headers=AUTH) as c,
     ):
             await c.put("/settings", json={"anthropic_api_key": "sk-ant-prueba"})
             r = await c.post("/chat", json={"message": "crea un vídeo"})
@@ -643,7 +643,7 @@ async def real(tmp_path, fake_anthropic, monkeypatch):
     monkeypatch.setenv("VIDEO_STATE_DIR", str(tmp_path / "estado"))
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", headers=AUTH) as c,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1", headers=AUTH) as c,
     ):
             c.app = app
             c.raiz = tmp_path / "proyectos"

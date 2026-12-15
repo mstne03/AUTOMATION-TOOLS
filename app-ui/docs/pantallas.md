@@ -96,7 +96,9 @@ Mensajes:
       apruebes" / "No se puede deshacer", más `approval-quota` "N unidades de cuota (<bucket>)"
       si hay cuota) y chip de riesgo `approval-risk` con el texto "Escritura" o "Destructiva".
     - Tabla `approval-args` con una fila por argumento, con etiquetas en español (Fichero,
-      Título, Descripción, Etiquetas, Visibilidad, Programada, ID del vídeo): las etiquetas
+      Título, Descripción, Etiquetas, Visibilidad, Programada, ID del vídeo, Se vaciará):
+      `clear_fields` se pinta destacado (`approval-vaciar`) con los campos en español y
+      "(se borra el contenido actual)"; las etiquetas
       se pintan como chips, la visibilidad traducida, la descripción larga se corta y se
       despliega ("Ver completa" / "Ocultar"), `file_path` en monoespaciada con la nota
       "(la ruta real se resuelve al ejecutar)".
@@ -260,9 +262,11 @@ al abrir la app sin configurar o desde Ajustes › Avanzado › "Asistente de co
    se valida con Anthropic (`POST /settings/validate-key`, que hace un `GET /v1/models` sin coste):
    una clave que Anthropic no reconoce muestra `clave-error` y no se guarda. Hecho si
    `has_anthropic_key`.
-2. `paso-google`: checklist informativa (`google-paso-a|b|c`: crear proyecto y activar YouTube Data
-   API v3, crear credenciales de "Aplicación de escritorio", publicar la app OAuth; en "Prueba" los
-   refresh tokens caducan a los 7 días) que **no bloquea** "Importar". Zona `google-soltar` para
+2. `paso-google`: guía numerada `google-guia`, sin casillas (la app no puede detectar esos pasos),
+   con un enlace en cada uno: crear el proyecto, activar YouTube Data API v3, registrar la app en
+   Google Auth Platform (público externo), crear credenciales de "Aplicación de escritorio" y
+   publicar la app OAuth (en "Prueba" los refresh tokens caducan a los 7 días). **No bloquea**
+   "Importar". Zona `google-soltar` para
    soltar el `client_secret.json`. **Elegir o soltar el fichero lo importa en el acto**: no existe
    un estado "elegido pero sin importar" (SEO-106). Un solo selector: en la app, `google-elegir`
    ("Elegir fichero…", diálogo nativo con el comando Rust `elegir_client_secret`, que manda la ruta
@@ -465,8 +469,9 @@ el texto que lee el agente). Cada elemento lleva `origen` ("publica" | "privada"
   abre con `abrir_url` si es https), chips de plataforma y origen, fecha, fragmento recortado
   alrededor de lo más parecido a la consulta (sin la cabecera interna de los chunks) y dominio. Sin
   resultados, estado vacío.
-- Fuentes: botón `kb-fuentes` ("Ver fuentes") que carga `GET /kb/fuentes?formato=json` en
-  `kb-fuentes-lista` ("N fuentes" y una `kb-fuente` por documento, con los mismos chips).
+- Fuentes: botón `kb-fuentes` que alterna la lista (`aria-expanded`). "Ver fuentes" carga
+  `GET /kb/fuentes?formato=json` en `kb-fuentes-lista` ("N fuentes" y una `kb-fuente` por documento,
+  con los mismos chips); "Ocultar fuentes" la cierra sin pedir nada. Cada apertura vuelve a cargar.
 - Mi base privada (`kb-privada`): lista `kb-privada-lista` de `GET /kb/privada/fuentes` (una
   `kb-privada-item` por documento, con botón `kb-privada-borrar` que pide confirmación y llama a
   `DELETE /kb/privada/fuentes`), alta por URL http(s) (`kb-privada-url`, `kb-privada-add`; valida

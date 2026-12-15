@@ -12,6 +12,8 @@ import { Button, ConfirmDialog, Field, Input, Mono, Textarea, toast } from "../u
 import { cx } from "../ui/cx";
 import s from "./ProyectoGoogle.module.css";
 
+export const PROYECTO_NUEVO = "https://console.cloud.google.com/projectcreate";
+export const CONSENTIMIENTO = "https://console.cloud.google.com/auth/overview";
 export const CONSOLE = "https://console.cloud.google.com/apis/library/youtube.googleapis.com";
 export const CREDENCIALES = "https://console.cloud.google.com/apis/credentials";
 // En estado "Prueba" solo entran los usuarios de prueba y los refresh tokens caducan a los 7 días.

@@ -11,7 +11,7 @@ import { EnlaceExterno } from "../enlaces";
 import { Button, Estado, Field, Input, Progress, toast } from "../ui";
 import { cx } from "../ui/cx";
 import s from "./OnboardingScreen.module.css";
-import { avisarCanalAutorizado, CONSOLE, CREDENCIALES, ImportarClientSecret, nombreCanal, PUBLICO } from "./ProyectoGoogle";
+import { avisarCanalAutorizado, CONSENTIMIENTO, CONSOLE, CREDENCIALES, ImportarClientSecret, nombreCanal, PROYECTO_NUEVO, PUBLICO } from "./ProyectoGoogle";
 
 const PASOS = [
   { id: "paso-clave", titulo: "Clave de Anthropic" },
@@ -30,9 +30,6 @@ export function OnboardingScreen() {
 
   const [apiKey, setApiKey] = useState("");
   const [claveError, setClaveError] = useState<string | null>(null);
-  const [paso2a, setPaso2a] = useState(false);
-  const [paso2b, setPaso2b] = useState(false);
-  const [paso2c, setPaso2c] = useState(false);
   const [elegido, setElegido] = useState<number | null>(null);
   /** Hay un JSON pegado o una ruta escrita sin importar: el asistente no avanza con el proyecto viejo. */
   const [googlePendiente, setGooglePendiente] = useState(false);
@@ -127,27 +124,24 @@ export function OnboardingScreen() {
           </Paso>
 
           <Paso id="paso-google" titulo="Proyecto de Google Cloud" hecho={hechos[1]} visible={actual === 1}>
-            <p className={s.ayuda}>YouTube exige que cada usuario traiga su propio proyecto de Google Cloud (gratuito). Esta lista es una guía: no bloquea nada.</p>
-            <ul className={s.checklist}>
+            <p className={s.ayuda}>YouTube exige que cada usuario traiga su propio proyecto de Google Cloud (gratuito). Sigue estos pasos y después importa el fichero que descargues.</p>
+            <ol className={s.guia} data-testid="google-guia">
               <li>
-                <label>
-                  <input type="checkbox" data-testid="google-paso-a" checked={paso2a} onChange={(e) => setPaso2a(e.target.checked)} />
-                  <span>Crea un proyecto y activa <strong>YouTube Data API v3</strong>: <EnlaceExterno href={CONSOLE}>abrir la biblioteca de APIs</EnlaceExterno>.</span>
-                </label>
+                <EnlaceExterno href={PROYECTO_NUEVO}>Crea un proyecto</EnlaceExterno> y déjalo seleccionado en los pasos siguientes.
               </li>
               <li>
-                <label>
-                  <input type="checkbox" data-testid="google-paso-b" checked={paso2b} onChange={(e) => setPaso2b(e.target.checked)} />
-                  <span>En <EnlaceExterno href={CREDENCIALES}>Credenciales</EnlaceExterno>, crea un <strong>ID de cliente OAuth</strong> de tipo <strong>Aplicación de escritorio</strong> y descarga el JSON.</span>
-                </label>
+                Activa <strong>YouTube Data API v3</strong> desde <EnlaceExterno href={CONSOLE}>la biblioteca de APIs</EnlaceExterno>.
               </li>
               <li>
-                <label>
-                  <input type="checkbox" data-testid="google-paso-c" checked={paso2c} onChange={(e) => setPaso2c(e.target.checked)} />
-                  <span>En <EnlaceExterno href={PUBLICO}>Público</EnlaceExterno>, pulsa <strong>Publicar aplicación</strong>. Si la dejas en «Prueba», Google desconecta tu canal cada 7 días y tendrías que volver a autorizarlo.</span>
-                </label>
+                Registra la aplicación en <EnlaceExterno href={CONSENTIMIENTO}>Google Auth Platform</EnlaceExterno>: nombre, tu correo y público <strong>Externo</strong>.
               </li>
-            </ul>
+              <li>
+                En <EnlaceExterno href={CREDENCIALES}>Credenciales</EnlaceExterno>, crea un <strong>ID de cliente OAuth</strong> de tipo <strong>Aplicación de escritorio</strong> y descarga el JSON en ese momento: Google solo muestra el secreto al crearlo.
+              </li>
+              <li>
+                En <EnlaceExterno href={PUBLICO}>Público</EnlaceExterno>, pulsa <strong>Publicar aplicación</strong>. Si la dejas en «Prueba», Google desconecta tu canal cada 7 días y tendrías que volver a autorizarlo.
+              </li>
+            </ol>
 
             <p className={s.ayuda}>Es un solo proyecto para toda la app: todos tus canales lo usan y comparten su cuota diaria.</p>
             <ImportarClientSecret onImportado={() => setElegido(null)} onPendiente={setGooglePendiente} />

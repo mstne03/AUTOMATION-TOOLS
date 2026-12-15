@@ -6,6 +6,7 @@ the model picks the paths, and the model's output is untrusted input.
 
 import time
 from datetime import datetime
+from typing import Literal, get_args
 
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
@@ -20,6 +21,7 @@ MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024
 UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024
 UPLOAD_MAX_RETRIES = 5
 _RETRIABLE_STATUS = (500, 502, 503, 504)
+CampoVaciable = Literal["description", "tags"]
 
 
 def _validar_publish_at(publish_at: str | None, privacy_status: str) -> str | None:
@@ -43,6 +45,23 @@ def _validar_publish_at(publish_at: str | None, privacy_status: str) -> str | No
 def _validar_tags(tags: list[str] | None) -> str | None:
     if tags and sum(len(t) for t in tags) > MAX_TAGS_CHARS:
         return f"tags exceed YouTube's {MAX_TAGS_CHARS}-character total limit."
+    return None
+
+
+def conflicto_vaciado(args: dict) -> str | None:
+    """Error si `clear_fields` pide algo imposible: un campo desconocido o uno que además trae valor.
+
+    Pública porque el agente la aplica antes de pedir la aprobación.
+    """
+    vaciar = args.get("clear_fields") or []
+    validos = get_args(CampoVaciable)
+    if desconocidos := [c for c in vaciar if c not in validos]:
+        return f"clear_fields only accepts {validos}, got {desconocidos}."
+    if ambos := [c for c in vaciar if args.get(c)]:
+        return (
+            f"Conflict: {', '.join(ambos)} has a new value and is also in clear_fields. "
+            "Send one or the other."
+        )
     return None
 
 
@@ -154,6 +173,7 @@ def youtube_update_video(
     category_id: str | None = None,
     privacy_status: str | None = None,
     publish_at: str | None = None,
+    clear_fields: list[CampoVaciable] | None = None,
 ) -> dict:
     """Update metadata for an existing video.
 
@@ -168,7 +188,17 @@ def youtube_update_video(
         privacy_status: "private", "public", or "unlisted"
         publish_at: ISO 8601 datetime with timezone to (re)schedule publishing.
             The video must be, or be set to, "private".
+        clear_fields: Fields to leave EMPTY ("description", "tags"). The only way to
+            remove them; do not also send a value for a field listed here.
     """
+    args = {"description": description, "tags": tags, "clear_fields": clear_fields}
+    if error := conflicto_vaciado(args):
+        return {"error": error}
+    if "description" in (clear_fields or ()):
+        description = ""
+    if "tags" in (clear_fields or ()):
+        tags = []
+
     updated_fields = [
         name
         for name, value in (

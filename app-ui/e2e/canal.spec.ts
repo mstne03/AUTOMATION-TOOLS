@@ -92,6 +92,24 @@ test.describe("Panel de canal rediseñado", () => {
     await enChat(/Propón 3 títulos para el próximo Short/);
   });
 
+  test("«Actualizar» salta la caché del sidecar y pinta el vídeo recién publicado (SEO-92)", async ({ page }) => {
+    const consultas: string[] = [];
+    const NUEVO = { ...PANEL.videos[0], id: "nuevo00004", titulo: "Vídeo recién publicado" };
+    await simularRutas(page, {
+      "/youtube/status": STATUS,
+      // Como el sidecar real: sin refresh=true sigue respondiendo desde su caché de 10 min.
+      "/youtube/channel": (url) => {
+        consultas.push(url.search);
+        return [200, url.searchParams.get("refresh") === "true" ? { ...PANEL, videos: [NUEVO, ...PANEL.videos] } : PANEL];
+      },
+    });
+    await page.goto("/#/canal");
+    await expect(page.getByTestId("canal-videos").locator("tbody tr")).toHaveCount(3);
+    await page.getByTestId("canal-actualizar").click();
+    await expect.poll(() => consultas).toEqual(["", "?refresh=true"]);
+    await expect(page.getByTestId("canal-video-nuevo00004")).toContainText("Vídeo recién publicado");
+  });
+
   test("si Analytics no está disponible, el resto del panel se ve y avisa en las métricas", async ({ page }) => {
     await simularRutas(page, { "/youtube/status": STATUS, "/youtube/channel": { ...PANEL, metricas: null, metricas_error: "Analytics API has not been used" } });
     await page.goto("/#/canal");

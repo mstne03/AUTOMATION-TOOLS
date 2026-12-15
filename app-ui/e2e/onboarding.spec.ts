@@ -69,14 +69,28 @@ test.describe("Onboarding", () => {
     expect(await page.content()).not.toContain("sk-ant-esta-es-buena");
   });
 
-  test("Google Cloud: la checklist es informativa y no bloquea; el validador rechaza JSON malos sin llamar al sidecar", async ({ page }) => {
+  test("Google Cloud: guía numerada, sin casillas, con los enlaces de cada paso", async ({ page }) => {
+    await page.getByTestId("onboarding-ir-paso-google").click();
+    const guia = page.getByTestId("google-guia");
+    await expect(page.getByTestId("paso-google").getByRole("checkbox")).toHaveCount(0);
+    await expect(guia.locator("> li")).toHaveCount(5);
+    expect(await guia.evaluate((e) => getComputedStyle(e).listStyleType)).toBe("decimal");
+    expect(await guia.getByRole("link").evaluateAll((l) => l.map((a) => a.getAttribute("href")))).toEqual([
+      "https://console.cloud.google.com/projectcreate",
+      "https://console.cloud.google.com/apis/library/youtube.googleapis.com",
+      "https://console.cloud.google.com/auth/overview",
+      "https://console.cloud.google.com/apis/credentials",
+      "https://console.cloud.google.com/auth/audience",
+    ]);
+  });
+
+  test("Google Cloud: la guía no bloquea; el validador rechaza JSON malos sin llamar al sidecar", async ({ page }) => {
     const s = await settings();
     test.skip(s.has_client_secret, "las credenciales ya están importadas en este sidecar");
     const llamadas: string[] = [];
     page.on("request", (r) => r.url().includes("/settings/client-secret") && llamadas.push(r.url()));
     await expect(page.getByTestId("paso-google")).toBeVisible();
-    await expect(page.getByTestId("google-importar")).toBeEnabled(); // sin marcar nada
-    await expect(page.getByTestId("google-paso-a")).not.toBeChecked();
+    await expect(page.getByTestId("google-importar")).toBeEnabled(); // sin hacer nada en la guía
 
     await page.getByTestId("google-importar").click();
     await expect(page.getByTestId("google-error")).toContainText("Pega el JSON");

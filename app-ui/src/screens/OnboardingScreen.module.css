@@ -187,24 +187,16 @@
   flex: 1;
   min-width: 220px;
 }
-.checklist {
+.guia {
   display: flex;
   flex-direction: column;
   gap: var(--space-10);
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding-left: var(--space-20);
+  list-style: decimal;
   font-size: var(--text-14);
 }
-.checklist label {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-8);
-}
-.checklist input {
-  margin-top: var(--space-4);
-}
-.checklist a,
+.guia a,
 .ayuda a {
   color: var(--color-accent-link);
 }

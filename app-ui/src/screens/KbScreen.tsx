@@ -206,8 +206,9 @@ export function KbScreen() {
           <h2 id="kb-t-fuentes" className={s.h2}>
             Fuentes
           </h2>
-          <Button size="sm" data-testid="kb-fuentes" loading={fuentes.isPending} onClick={() => fuentes.mutate()}>
-            {fuentes.isPending ? "Cargando…" : "Ver fuentes"}
+          {/* Con la lista a la vista el botón la cierra (reset, sin petición); reabrir la vuelve a pedir, así no queda desfasada. */}
+          <Button size="sm" data-testid="kb-fuentes" aria-expanded={Boolean(fuentes.data)} loading={fuentes.isPending} onClick={() => (fuentes.data ? fuentes.reset() : fuentes.mutate())}>
+            {fuentes.isPending ? "Cargando…" : fuentes.data ? "Ocultar fuentes" : "Ver fuentes"}
           </Button>
         </div>
         {fuentes.error && <p className={s.error}>{fuentes.error.message}</p>}

@@ -76,7 +76,7 @@ jobs:
       # v4 solo cachea con el input `cache`, que aquí no se pone (la caché automática es de la v5).
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
-          node-version: 22
+          node-version: 24
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: stable
@@ -130,6 +130,8 @@ jobs:
       # Sin VIDEO_ENGINE, sin red. Con motor, --cft-descargar baja de verdad el CfT por
       # POST /video/navegador/descarga: es la única salida de red del smoke (la de I14, contra la URL y
       # el SHA-256 fijados en app_backend/config.py) y comprueba antes de publicar que siguen vivos.
+      # L7 (SEO-125): esa red corre en este job, que no tiene secretos (contents: read); la clave de
+      # firma solo llega al job `firma`, que no ejecuta el binario. No mover el smoke a ese job.
       - name: Sidecar - test de arranque del binario
         working-directory: app-backend
         env:
@@ -205,7 +207,7 @@ jobs:
       # v4 solo cachea con el input `cache`, que aquí no se pone.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
-          node-version: 22
+          node-version: 24
 
       - name: CLI de Tauri fijada, sin scripts de instalación
         working-directory: .github/firma
