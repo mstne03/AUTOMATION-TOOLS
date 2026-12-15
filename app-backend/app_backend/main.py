@@ -32,6 +32,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from sse_starlette.sse import EventSourceResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import JSONResponse
 from youtube_mcp.auth import AuthError, ClientSecretConflict
 from youtube_mcp.server import auth as yt_auth
@@ -51,6 +52,8 @@ log = logging.getLogger("app_backend")
 
 # Origenes del WebView de Tauri 2 (produccion y `tauri dev`). Nada mas.
 CORS_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost", "http://localhost:1420"]
+# L6 (SEO-125): defensa en profundidad frente a DNS rebinding; el bearer sigue siendo la barrera.
+HOSTS_PERMITIDOS = ["127.0.0.1", "localhost"]
 
 
 def _calentar_kb() -> None:
@@ -151,14 +154,14 @@ def create_app(
             await asyncio.to_thread(navegador.limpiar_restos)
         except Exception as e:  # noqa: BLE001 - limpiar es una cortesía: no impide arrancar
             log.warning("Navegador: no se pudieron limpiar restos: %s", e)
-        app.state.navegador = navegador.Descargador(navegador_transport)
+        app.state.navegador = navegador.Descargador(navegador_transport, app.state.cierre)
         tareas = []
         if kb_auto_update:
             tareas.append(asyncio.create_task(_arranque_kb(app.state.kb_updater)))
         yield
         for t in tareas:
             t.cancel()
-        app.state.cierre.set()  # que los hilos de render dejen de sondear antes de parar el motor
+        app.state.cierre.set()  # que los hilos de render y la descarga del navegador paren antes de parar el motor
         await app.state.motor.cerrar()
         await app.state.motor_render.cerrar()
         await app.state.jobs.stop()
@@ -175,7 +178,7 @@ def create_app(
 
     # Sin /docs, /redoc ni /openapi.json: son documentos HTML servidos desde el puerto de la API.
     app = FastAPI(title="app-backend", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    # Orden (de dentro a fuera): tope de cuerpo, CORS, CSP. El 413 lleva CORS y todo lleva CSP.
+    # Orden (de dentro a fuera): tope de cuerpo, CORS, Host, CSP. El 413 lleva CORS y todo lleva CSP.
     # Preview (T10): claves y runtime en memoria del proceso; sin reserva (tests) no hay puerto de preview.
     app.state.cerrojos = video_rest.Cerrojos()  # actividad por proyecto: "render" | "voz"
     app.state.cierre = threading.Event()
@@ -191,6 +194,8 @@ def create_app(
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    # Dentro de la CSP para que el 400 por Host ajeno también la lleve. La preview es otra app con su control.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS_PERMITIDOS, www_redirect=False)
     app.add_middleware(video_rest.CabeceraCSP)
 
     def _es_video(request: Request) -> bool:

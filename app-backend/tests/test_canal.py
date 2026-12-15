@@ -113,7 +113,7 @@ async def api(tmp_path, monkeypatch):
     app = create_app(TOKEN, jobs_path=tmp_path / "jobs.sqlite", kb_auto_update=False, canal_fuentes=falsas.fuentes())
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as c:
             c.falsas, c.yt_auth, c.monkeypatch = falsas, yt_auth, monkeypatch
             yield c
 

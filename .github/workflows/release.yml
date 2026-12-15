@@ -130,6 +130,8 @@ jobs:
       # Sin VIDEO_ENGINE, sin red. Con motor, --cft-descargar baja de verdad el CfT por
       # POST /video/navegador/descarga: es la única salida de red del smoke (la de I14, contra la URL y
       # el SHA-256 fijados en app_backend/config.py) y comprueba antes de publicar que siguen vivos.
+      # L7 (SEO-125): esa red corre en este job, que no tiene secretos (contents: read); la clave de
+      # firma solo llega al job `firma`, que no ejecuta el binario. No mover el smoke a ese job.
       - name: Sidecar - test de arranque del binario
         working-directory: app-backend
         env:
