@@ -125,5 +125,65 @@ if [ -n "$gsap" ] && [ -n "$llamada" ] && [ "$llamada" -lt "$gsap" ]; then ok "s
   mal "orden: parche=$llamada gsap=$gsap"
 fi
 
+echo "== verificar_sumas_node (I9, SEO-118): firma de SHASUMS256.txt con claves efímeras, sin red"
+eval "$(sed -n '/^verificar_sumas_node()/,/^}/p' "$SCRIPT")"
+declare -F verificar_sumas_node >/dev/null || { echo "No pude extraer verificar_sumas_node de $SCRIPT"; exit 1; }
+G=$TMP/gpg-prueba; mkdir -p "$G"; chmod 700 "$G"
+gpgp() { GNUPGHOME=$G gpg --batch --quiet --pinentry-mode loopback --passphrase '' "$@"; }
+gpgp --quick-gen-key 'Releaser de prueba <r@prueba.invalid>' ed25519 sign never
+gpgp --quick-gen-key 'Atacante de prueba <a@prueba.invalid>' ed25519 sign never
+huella() { GNUPGHOME=$G gpg --batch --with-colons --list-keys "$1" | awk -F: '/^fpr/ {print $10; exit}'; }
+BUENA=$(huella r@prueba.invalid); MALA=$(huella a@prueba.invalid)
+gpgp --armor --export "$BUENA" >"$TMP/buena.asc"
+gpgp --armor --export "$MALA" >"$TMP/mala.asc"
+cat "$TMP/buena.asc" "$TMP/mala.asc" >"$TMP/dos.asc"
+SHA_ZIP=$(printf 'zip\n' | sha256sum | cut -d' ' -f1)
+printf '%s  node-vX-win-x64.zip\n%s  node-vX-linux-x64.tar.xz\n' "$SHA_ZIP" "$SHA_BIN" >"$TMP/SHASUMS256.txt"
+firmar() { rm -f "$2"; gpgp --local-user "$1" ${3:+--digest-algo "$3"} --detach-sign -o "$2" "$TMP/SHASUMS256.txt"; }
+firmar "$BUENA" "$TMP/buena.sig"
+firmar "$MALA" "$TMP/mala.sig"
+firmar "$BUENA" "$TMP/sha1.sig" SHA1
+# probar_node "descripción" CÓDIGO TEXTO SUMAS FIRMA CLAVE HUELLA SHA
+probar_node() {
+  local salida codigo=0
+  salida=$( (verificar_sumas_node "$4" "$5" "$6" "$7" node-vX-win-x64.zip "$8") 2>&1) || codigo=$?
+  if [ "$codigo" = "$2" ] && grep -q "$3" <<<"$salida"; then ok "$1"; else mal "$1 (código $codigo): $salida"; fi
+}
+S=$TMP/SHASUMS256.txt
+probar_node "firma del releaser y SHA-256 fijado: pasa" 0 "" "$S" "$TMP/buena.sig" "$TMP/buena.asc" "$BUENA" "$SHA_ZIP"
+probar_node "firma de otra clave: aborta" 1 "gpg rechaza la firma" "$S" "$TMP/mala.sig" "$TMP/buena.asc" "$BUENA" "$SHA_ZIP"
+probar_node "fichero de claves con otra huella: aborta" 1 "no la huella fijada" "$S" "$TMP/mala.sig" "$TMP/mala.asc" "$BUENA" "$SHA_ZIP"
+probar_node "fichero con dos claves primarias: aborta" 1 "exactamente una clave primaria" "$S" "$TMP/buena.sig" "$TMP/dos.asc" "$BUENA" "$SHA_ZIP"
+probar_node "SHA-256 fijado distinto del firmado: aborta" 1 "otro SHA-256" "$S" "$TMP/buena.sig" "$TMP/buena.asc" "$BUENA" "$SHA_BIN"
+probar_node "firma con resumen SHA-1: aborta" 1 "se exige SHA-256" "$S" "$TMP/sha1.sig" "$TMP/buena.asc" "$BUENA" "$SHA_ZIP"
+cp "$S" "$TMP/SHASUMS256.orig"
+printf '%s  node-vX-win-x64.zip\n' "$SHA_BIN" >>"$S"
+probar_node "SHASUMS manipulado tras firmar: aborta" 1 "gpg rechaza la firma" "$S" "$TMP/buena.sig" "$TMP/buena.asc" "$BUENA" "$SHA_ZIP"
+cp "$TMP/SHASUMS256.orig" "$S"
+printf '%s  node-vX-linux-x64.tar.xz\n' "$SHA_BIN" >"$S"; firmar "$BUENA" "$TMP/sin-zip.sig"
+probar_node "SHASUMS firmado sin la línea del zip: aborta" 1 "exactamente una vez" "$S" "$TMP/sin-zip.sig" "$TMP/buena.asc" "$BUENA" "$SHA_ZIP"
+printf '%s  node-vX-win-x64.zip\n%s  node-vX-win-x64.zip\n' "$SHA_ZIP" "$SHA_ZIP" >"$S"; firmar "$BUENA" "$TMP/doble.sig"
+probar_node "SHASUMS firmado con el zip dos veces: aborta" 1 "exactamente una vez" "$S" "$TMP/doble.sig" "$TMP/buena.asc" "$BUENA" "$SHA_ZIP"
+GNUPGHOME=$G gpgconf --kill all 2>/dev/null || true
+
+echo "== Ancla real de Node (I9): la clave versionada es la de la huella fijada"
+HUELLA_FIJADA=$(sed -n 's/^NODE_GPG_HUELLA=//p' "$SCRIPT")
+CLAVE_REAL="$(dirname "$SCRIPT")/claves/node-$HUELLA_FIJADA.asc"
+G2=$TMP/gpg-real; mkdir -p "$G2"; chmod 700 "$G2"
+real=$(GNUPGHOME=$G2 gpg --batch --quiet --import "$CLAVE_REAL" 2>/dev/null && GNUPGHOME=$G2 gpg --batch --with-colons --list-keys | awk -F: '/^pub/ {p = 1; next} p && /^fpr/ {print $10; p = 0}')
+GNUPGHOME=$G2 gpgconf --kill all 2>/dev/null || true
+if [ -n "$HUELLA_FIJADA" ] && [ "$real" = "$HUELLA_FIJADA" ]; then ok "claves/node-$HUELLA_FIJADA.asc tiene una sola primaria y es esa"; else mal "clave real: '$real', fijada: '$HUELLA_FIJADA'"; fi
+v=$(grep -n -m1 'verificar_sumas_node "\$sumas"' "$SCRIPT" | cut -d: -f1 || true)
+d=$(grep -n -m1 'zip=\$(descargar "node-' "$SCRIPT" | cut -d: -f1 || true)
+if [ -n "$v" ] && [ -n "$d" ] && [ "$v" -lt "$d" ]; then ok "la firma se verifica antes de abrir el zip"; else mal "orden: firma=$v zip=$d"; fi
+
+echo "== Licencia de puppeteer-core (I12, SEO-118)"
+PV=$(sed -n 's/^PUPPETEER_CORE_VERSION=//p' "$SCRIPT")
+LIC="$(dirname "$SCRIPT")/licencias/puppeteer-core-$PV-LICENSE.txt"
+if [ -n "$PV" ] && grep -q 'Apache License' "$LIC" && grep -q 'Version 2.0, January 2004' "$LIC"; then ok "licencias/puppeteer-core-$PV-LICENSE.txt es la Apache-2.0"; else mal "falta o no es Apache-2.0: $LIC"; fi
+LOCK_PV=$(grep -A1 '"node_modules/puppeteer-core": {' "$(dirname "$SCRIPT")/../../video-mcp-server/package-lock.json" | sed -n 's/.*"version": "\(.*\)".*/\1/p')
+if [ "$LOCK_PV" = "$PV" ]; then ok "la versión fijada coincide con el lockfile del motor ($PV)"; else mal "lockfile $LOCK_PV, script $PV"; fi
+if grep -q '> "$DEST/LICENSES/puppeteer-core-LICENSE.txt"' "$SCRIPT"; then ok "el script la copia a LICENSES/"; else mal "el script no copia la licencia de puppeteer-core"; fi
+
 if [ "$FALLOS" -gt 0 ]; then echo "$FALLOS fallo(s)"; exit 1; fi
 echo "Todos los tests pasan."
